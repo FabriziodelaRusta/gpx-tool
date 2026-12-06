@@ -1,0 +1,5354 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="theme-color" content="#0284c7" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="AfficheurGPX" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<title>Afficheur GPX — OpenStreetMap + Leaflet</title>
+<meta name="description" content="Afficheur GPX avec OpenStreetMap et Leaflet pour visualiser et analyser des traces GPS." />
+<meta property="og:title" content="Afficheur GPX — OpenStreetMap + Leaflet" />
+<meta property="og:description" content="Afficheur GPX avec OpenStreetMap et Leaflet pour visualiser et analyser des traces GPS." />
+<meta property="og:type" content="website" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+html, body {height:100%; margin:0; font-family:Arial, sans-serif;}
+body {
+  overflow: hidden;
+}
+#map {position:fixed; top:0; left:0; width:100%; height:100%; z-index:0;}
+
+/* GPX Panel & White Brand Box */
+.gpx-panel {position:absolute; top:0; left:0; width:326px; height:100%; box-sizing:border-box; display:flex;
+  flex-direction:column; gap:8px; padding:10px 10px 58px 10px; z-index:1001; pointer-events: none;}
+.gpx-panel > * { pointer-events:auto; }
+.brand-box {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0,0,0,0.15);
+  border: 1px solid rgba(0,0,0,0.12);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  user-select: none;
+  width: fit-content;
+  max-width: 306px;
+  flex-shrink: 0;
+}
+/* 3 bandes officielles du club RPA : Bleu ciel, Blanc, Vert */
+.rpa-stripes {
+  display: flex;
+  flex-direction: row;
+  height: 46px;
+  width: 15px;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  border: 1px solid rgba(0,0,0,0.15);
+  flex-shrink: 0;
+  user-select: none;
+}
+.rpa-stripes .stripe-blue {
+  background-color: #009ee2;
+  width: 6px;
+  height: 100%;
+}
+.rpa-stripes .stripe-white {
+  background-color: #ffffff;
+  width: 4px;
+  height: 100%;
+  border-left: 1px solid rgba(226, 232, 240, 0.8);
+  border-right: 1px solid rgba(226, 232, 240, 0.8);
+}
+.rpa-stripes .stripe-green {
+  background-color: #5daf32;
+  width: 5px;
+  height: 100%;
+}
+
+.brand-box .logo-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.brand-box #logoRPA {
+  position: static;
+  height: 48px;
+  width: auto;
+  max-width: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.12));
+}
+.brand-box .brand-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.brand-box .brand-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+/* Modernized Importer GPX button */
+.upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 5px 12px;
+  cursor: pointer;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  width: fit-content;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(2, 132, 199, 0.6);
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  line-height: normal;
+}
+.upload-btn:hover {
+  background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+  box-shadow: 0 4px 10px rgba(2, 132, 199, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transform: translateY(-1px);
+}
+.upload-btn:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 4px rgba(2, 132, 199, 0.3);
+}
+.upload-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+}
+.brand-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.composer-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 5px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  line-height: normal;
+  white-space: nowrap;
+}
+.composer-open-btn:hover {
+  background: #f8fafc;
+  border-color: #0284c7;
+  color: #0369a1;
+  transform: translateY(-1px);
+}
+.composer-open-btn.active {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  border-color: rgba(21, 128, 61, 0.8);
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.35);
+}
+.composer-open-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+#gpxInput { display:none; }
+#gpxList { display:flex; flex-direction:column; gap:5px; flex:1; min-height:70px; overflow-y:auto;}
+.gpxItem {display:flex; align-items:flex-start; background:rgba(255,255,255,0.82); backdrop-filter:blur(4px); padding:5px 8px;
+  border-radius:8px; font-size:12px; flex-wrap:wrap; box-shadow:0 1px 3px rgba(0,0,0,0.1); border:1px solid rgba(0,0,0,0.06);}
+.gpxItem input[type='color'] { width:18px; height:18px; padding:0; border:none; margin-left:5px; margin-top:2px; cursor:pointer; }
+.gpxItem button { margin-left:5px; margin-top:2px; border:1px solid #ccc; background:#fff; border-radius:4px; cursor:pointer; }
+.gpxItem button:hover { background:#f0f0f0; }
+.gpxItem span { overflow-wrap:break-word; word-break:break-word; flex:1; margin-left:5px; }
+
+/* Side Panel (right) */
+.side-panel {
+  position: fixed;
+  right: -330px; top:50%; transform:translateY(-50%);
+  width:310px; min-height:280px; max-height:84vh; z-index:1007;
+  background: rgba(255,255,255,0.96);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-left:1px solid rgba(0,0,0,0.15);
+  border-radius:10px 0 0 10px; padding:12px;
+  box-shadow:-4px 6px 20px rgba(0,0,0,0.15);
+  transition:right 280ms ease;
+  display:flex; flex-direction:column;
+  overflow: visible;
+}
+.side-panel.open { right:0; }
+.side-panel-scroll {
+  display:flex; flex-direction:column; gap:10px;
+  overflow-y:auto; max-height:calc(84vh - 24px);
+  padding-right:4px;
+}
+.side-panel .handle {
+  position:absolute; left:-14px; top:50%; transform:translateY(-50%);
+  width:14px; height:42px; background:#007bff;
+  border-radius:4px 0 0 4px;
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.2); user-select:none; z-index:1008;
+}
+.side-panel .handle .bars { width:16px; height:12px; display:flex; flex-direction:column; justify-content:space-between; }
+.side-panel .handle .bars span { display:block; height:2px; background: rgba(255,255,255,0.95); border-radius:2px; }
+.side-panel h3 { margin:0; font-size:16px; text-align:left; color:#0f172a; }
+.param-row { display:flex; align-items:center; gap:8px; }
+.param-row label { min-width:120px; font-size:13px; color:#1e293b; }
+.param-row input[type="number"] { width:72px; padding:6px 8px; font-size:14px; border-radius:4px; border:1px solid #bbb; }
+.param-divider { height:1px; background:rgba(0,0,0,0.08); margin:2px 0; flex-shrink:0; }
+.param-checkbox-row {
+  display:flex; align-items:flex-start; gap:8px; cursor:pointer;
+  padding:6px 8px; border-radius:8px; background:rgba(241,245,249,0.8);
+  border:1px solid rgba(203,213,225,0.8); font-size:12.5px; color:#1e293b;
+  transition:background 0.15s ease;
+}
+.param-checkbox-row:hover { background:rgba(226,232,240,0.85); }
+.param-checkbox-row input[type="checkbox"] {
+  margin-top:2px; width:15px; height:15px; accent-color:#0284c7; cursor:pointer; flex-shrink:0;
+}
+
+/* POI Settings Group */
+.poi-controls {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(248, 250, 252, 0.95);
+  border: 1px solid rgba(203, 213, 225, 0.85);
+}
+.poi-controls.visible {
+  display: flex;
+}
+.poi-radius-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.poi-radius-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #1e293b;
+}
+.poi-radius-inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.poi-radius-inputs input[type="range"] {
+  flex: 1;
+  accent-color: #0284c7;
+  cursor: pointer;
+}
+.poi-radius-inputs input[type="number"] {
+  width: 54px;
+  padding: 3px 6px;
+  font-size: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  text-align: center;
+}
+.poi-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.poi-cat-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.poi-cat-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  user-select: none;
+}
+.poi-cat-toggle {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0 3px;
+  font-size: 11px;
+  color: #475569;
+  line-height: 1;
+}
+.poi-cat-header input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: #0284c7;
+  cursor: pointer;
+  margin: 0;
+}
+.poi-cat-label {
+  flex: 1;
+  cursor: pointer;
+}
+.poi-cat-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+.poi-sublist {
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid #f1f5f9;
+}
+.poi-cat-box.expanded .poi-sublist {
+  display: flex;
+}
+.poi-sub-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: #334155;
+  cursor: pointer;
+  padding: 2px 3px;
+  border-radius: 5px;
+}
+.poi-sub-item:hover {
+  background: #f1f5f9;
+}
+.poi-sub-item input[type="checkbox"] {
+  width: 13px;
+  height: 13px;
+  accent-color: #0284c7;
+  cursor: pointer;
+  margin: 0;
+  flex-shrink: 0;
+}
+.poi-sub-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+.poi-sub-dot svg {
+  width: 11px;
+  height: 11px;
+}
+.poi-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.3);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.poi-refresh-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.poi-refresh-btn:active { transform: translateY(0); }
+.poi-refresh-btn:disabled { opacity: 0.65; cursor: wait; transform: none; }
+.poi-status-text {
+  font-size: 11px;
+  color: #475569;
+  line-height: 1.3;
+  min-height: 14px;
+}
+.poi-status-text.error { color: #dc2626; }
+
+/* POI Map Marker Icon */
+.poi-map-marker {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  transition: transform 0.12s ease;
+}
+.poi-map-marker:hover {
+  transform: scale(1.14);
+}
+.poi-map-marker svg {
+  width: 15px;
+  height: 15px;
+}
+
+.poi-airbnb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #ffffff;
+  border: 1px solid #ff385c;
+  color: #e11d48;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.poi-airbnb-btn:hover {
+  background: #ff385c;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+.poi-booking-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #ffffff;
+  border: 1px solid #006ce4;
+  color: #003580;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.poi-booking-btn:hover {
+  background: #006ce4;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+/* Floating POI Action Bar when POI active */
+#poiFloatingBar {
+  position: fixed;
+  bottom: 18px;
+  right: 54px;
+  z-index: 1004;
+  display: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100vw - 70px);
+  align-items: center;
+  gap: 6px;
+}
+#poiFloatingBar.visible {
+  display: flex;
+}
+#poiFloatingRefresh,
+#poiFloatingAirbnb,
+#poiFloatingBooking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.96);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: all 0.16s ease;
+}
+#poiFloatingRefresh {
+  border: 1px solid rgba(2, 132, 199, 0.45);
+  color: #0369a1;
+}
+#poiFloatingRefresh:hover {
+  background: #0284c7;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+#poiFloatingRefresh.stale {
+  border-color: #d97706;
+  color: #b45309;
+}
+#poiFloatingRefresh.stale:hover {
+  background: #d97706;
+  color: #ffffff;
+}
+#poiFloatingRefresh svg,
+#poiFloatingAirbnb svg,
+#poiFloatingBooking svg {
+  width: 14px;
+  height: 14px;
+}
+#poiFloatingRefresh.loading svg {
+  animation: placeSpin 0.75s linear infinite;
+}
+#poiFloatingAirbnb {
+  border: 1px solid rgba(255, 56, 92, 0.55);
+  color: #e11d48;
+}
+#poiFloatingAirbnb:hover {
+  background: #ff385c;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+#poiFloatingBooking {
+  border: 1px solid rgba(0, 108, 228, 0.55);
+  color: #003580;
+}
+#poiFloatingBooking:hover {
+  background: #006ce4;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+/* Top-Center Place Search Box (Google Maps style) */
+#placeSearchContainer {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 560px));
+  min-width: 240px;
+  z-index: 1005;
+  display: none;
+  flex-direction: column;
+  font-family: Arial, sans-serif;
+}
+#placeSearchContainer.visible {
+  display: flex;
+}
+.place-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 12px;
+  padding: 6px 10px 6px 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.15);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.place-search-bar:focus-within {
+  border-color: rgba(2, 132, 199, 0.65);
+  box-shadow: 0 6px 22px rgba(2, 132, 199, 0.18);
+}
+.place-search-icon {
+  width: 16px;
+  height: 16px;
+  color: #0284c7;
+  flex-shrink: 0;
+}
+#placeSearchInput {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: #0f172a;
+  min-width: 0;
+  padding: 2px 0;
+}
+#placeSearchInput::placeholder {
+  color: #64748b;
+}
+.place-search-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(2, 132, 199, 0.25);
+  border-top-color: #0284c7;
+  border-radius: 50%;
+  animation: placeSpin 0.7s linear infinite;
+  display: none;
+  flex-shrink: 0;
+}
+.place-search-spinner.active {
+  display: inline-block;
+}
+@keyframes placeSpin {
+  to { transform: rotate(360deg); }
+}
+#placeSearchClear {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+#placeSearchClear:hover {
+  background: #cbd5e1;
+  color: #0f172a;
+}
+#placeSearchClear.visible {
+  display: inline-flex;
+}
+#placeSearchResults {
+  display: none;
+  margin-top: 6px;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18);
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 4px;
+}
+#placeSearchResults.open {
+  display: block;
+}
+.place-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.place-option:hover,
+.place-option.active {
+  background: rgba(2, 132, 199, 0.1);
+}
+.place-option-pin {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  color: #0284c7;
+  flex-shrink: 0;
+}
+.place-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.place-option-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.place-option-sub {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+.place-search-status {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
+}
+
+/* Modernized KM Toggle Button */
+#kmToggle {
+  position: fixed;
+  top: 10px;
+  right: 120px;
+  z-index: 1006;
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border-radius: 10px;
+  padding: 5px 12px;
+  cursor: pointer;
+  text-align: center;
+  font-size: 12px;
+  user-select: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 95px;
+}
+#kmToggle:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  border-color: rgba(2, 132, 199, 0.4);
+}
+#kmToggle:active {
+  transform: translateY(0);
+}
+#kmToggle .km-title {
+  font-weight: 800;
+  font-size: 12px;
+  color: #0284c7;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+#kmToggle .km-desc {
+  font-size: 10px;
+  font-weight: 600;
+  color: #16a34a;
+  line-height: 1.1;
+}
+#kmToggle.off {
+  background: rgba(248, 250, 252, 0.92);
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+#kmToggle.off .km-title {
+  color: #64748b;
+  text-decoration: line-through;
+}
+#kmToggle.off .km-desc {
+  color: #94a3b8;
+}
+
+/* small style for km labels */
+.km-circle { width:18px; height:18px; border-radius:50%; background:white;
+  border:1px solid; color:black; font-size:10px; font-weight:bold; text-align:center;
+  line-height:18px; pointer-events:none; box-sizing:border-box; }
+
+/* Basemaps */
+#basemaps { position:absolute; top:10px; right:10px; z-index:1002; display:flex; flex-direction:column; align-items:center; gap:4px; }
+#basemapBtn { width:50px; height:50px; border:1px solid black; border-radius:4px; cursor:pointer; object-fit:cover; }
+#basemapMenu { display:none; position:absolute; top:60px; right:0; background:white; border:1px solid #ccc; border-radius:6px; padding:5px; box-shadow:0 2px 6px rgba(0,0,0,0.3); flex-direction:column; }
+.menu-item { display:flex; flex-direction:row; align-items:center; padding:4px; border-radius:4px; cursor:pointer; gap:6px; }
+.menu-item img { width:50px; height:50px; object-fit:cover; border-radius:4px; }
+
+/* Zoom / footer / scale */
+#zoomControlContainer { position:absolute; bottom:100px; right:10px; z-index:1002; display:flex; flex-direction:column; align-items:center; gap:4px; }
+#zoomLevel { font-size:13px; font-weight:bold; color:black; background:rgba(255,255,255,0.8); padding:2px 4px; border-radius:4px; text-align:center; }
+#footer { position: fixed; bottom:10px; left:50%; transform:translateX(-50%); font-size:12px; color:black; font-weight:normal; text-shadow:2px 2px 4px grey; z-index:1006; pointer-events:none; }
+#scaleContainer { position: fixed; bottom:25px; left:15px; z-index:999; pointer-events: none; display:flex; align-items:center; font-family:Arial, sans-serif; font-size:12px; }
+#customScale { width:120px; height:8px; display:flex; border-radius:4px; overflow:hidden; border:1px solid rgba(0,0,0,0.6); background: rgba(255,255,255,0.25); margin-right:8px; }
+#customScale div { flex:1; }
+#customScale .black { background: rgba(0,0,0,0.85); }
+#customScale .white { background: rgba(255,255,255,0.95); }
+#scaleValue { color:black; font-weight: normal; }
+
+/* Elevation Chart */
+#elevChart {
+  position: absolute;
+
+  /* place-le plus haut : ajuste cette valeur */
+  bottom: 120px;
+
+  /* largeur = plein écran - 50px de chaque côté */
+  left: 10px;
+  right: 10px;
+
+  height: 240px;
+  z-index: 400;
+  display: none;
+  background: rgba(255,255,255,0.8);
+  pointer-events: auto;
+}
+
+/* Help Panel */
+#helpPanel {
+  position: fixed;
+  top: 60px;
+  right: 250px;
+  width: 800px;
+  max-height: 60vh;
+  background: rgba(255,255,255,0.95);
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  z-index: 1011;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  font-size: 13px;
+}
+
+#helpPanel .help-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #007bff;
+  color: white;
+  padding: 6px 10px;
+  font-weight: bold;
+}
+
+#helpPanel .help-header button {
+  background: transparent;
+  border: none;
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+#helpPanel .help-content {
+  padding: 8px 12px;
+  overflow-y: auto;
+}
+
+#helpPanel ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#helpPanel ul li {
+  margin-bottom: 16px;
+}
+
+/* Modernized Help Button */
+#helpBtn {
+  position: fixed;
+  top: 10px;
+  right: 228px;
+  z-index: 1010;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  font-weight: 800;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+#helpBtn:hover {
+  background: #ffffff;
+  color: #0284c7;
+  border-color: rgba(2, 132, 199, 0.45);
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+#helpBtn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+
+
+/* GPX Composer Card & Map HUD */
+.composer-card {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  padding: 10px;
+  max-height: 58vh;
+  overflow: hidden;
+  font-size: 12px;
+  color: #0f172a;
+}
+.composer-card.open {
+  display: flex;
+}
+.composer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.composer-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.composer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.composer-mode-btn {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.composer-mode-btn.picking {
+  background: #ecfdf5;
+  border-color: #16a34a;
+  color: #15803d;
+}
+.composer-mode-btn:hover {
+  filter: brightness(0.96);
+}
+.composer-close-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.composer-close-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.composer-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.composer-name-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+}
+.composer-name-input:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+}
+.composer-color-input {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.composer-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.composer-stats strong {
+  color: #0f172a;
+}
+.composer-segments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-y: auto;
+  min-height: 44px;
+  max-height: 210px;
+  padding-right: 2px;
+}
+.composer-empty {
+  padding: 10px 8px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-align: center;
+}
+.composer-seg-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  cursor: grab;
+}
+.composer-seg-item:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+.composer-seg-item.dragging {
+  opacity: 0.5;
+  border-style: dashed;
+}
+.composer-seg-item.drag-over {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+}
+.composer-seg-idx {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.composer-seg-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.composer-seg-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.composer-seg-title-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer-seg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.composer-seg-meta {
+  font-size: 10.5px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer-seg-meta .reversed-label {
+  color: #d97706;
+  font-weight: 700;
+}
+.composer-seg-meta .gap-label {
+  color: #dc2626;
+  font-weight: 600;
+}
+.composer-seg-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.composer-seg-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: all 0.12s ease;
+}
+.composer-seg-btn:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+.composer-seg-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.composer-seg-btn.rev-active {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+.composer-seg-btn.del:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+.composer-footer-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.composer-mini-btn {
+  flex: 1;
+  padding: 4px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.12s ease;
+}
+.composer-mini-btn:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+.composer-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.composer-primary-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.composer-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.composer-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.composer-action-btn.secondary {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #0369a1;
+}
+.composer-action-btn.secondary:hover:not(:disabled) {
+  background: #0284c7;
+  color: #ffffff;
+}
+.composer-action-btn.primary {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.3);
+}
+.composer-action-btn.primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.composer-feedback {
+  font-size: 11px;
+  color: #15803d;
+  font-weight: 600;
+  min-height: 14px;
+  text-align: center;
+}
+.composer-feedback.error {
+  color: #dc2626;
+}
+.composer-brouter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 11.5px;
+}
+.composer-brouter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  font-weight: 600;
+  color: #0f172a;
+  user-select: none;
+  white-space: nowrap;
+}
+.composer-brouter-toggle input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: #0284c7;
+  cursor: pointer;
+  margin: 0;
+}
+.composer-brouter-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 148px;
+  padding: 3px 6px;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  cursor: pointer;
+}
+.composer-gap-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #fff7ed;
+  border: 1px dashed #fb923c;
+  color: #9a3412;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.composer-gap-btn {
+  border: 1px solid #0284c7;
+  background: #ffffff;
+  color: #0369a1;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.12s ease;
+}
+.composer-gap-btn:hover:not(:disabled) {
+  background: #0284c7;
+  color: #ffffff;
+}
+.composer-gap-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.composer-seg-item.is-liaison {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+.composer-seg-idx.liaison-idx {
+  background: #0284c7;
+}
+.composer-collapse-btn {
+  display: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+.composer-card.collapsed .composer-collapsible {
+  display: none;
+}
+
+/* Floating top HUD while composing on map */
+#composerHud {
+  position: fixed;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1005;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 12px;
+  max-width: calc(100vw - 380px);
+  pointer-events: auto;
+}
+#composerHud.visible {
+  display: flex;
+}
+#composerHud.search-hidden {
+  top: 12px;
+}
+.composer-hud-step {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.composer-hud-step.step-a { background: #16a34a; color: #ffffff; }
+.composer-hud-step.step-b { background: #e11d48; color: #ffffff; }
+.composer-hud-step.step-paused { background: #64748b; color: #ffffff; }
+.composer-hud-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer-hud-btn {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.composer-hud-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Composer Map Pins */
+.composer-pin {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: Arial, sans-serif;
+}
+.composer-pin.pin-a { background: #16a34a; }
+.composer-pin.pin-b { background: #e11d48; }
+.composer-pin.pin-start { background: #15803d; }
+.composer-pin.pin-end { background: #b91c1c; }
+.composer-pin.pin-seg {
+  width: 19px;
+  height: 19px;
+  font-size: 10px;
+  background: #0f172a;
+}
+.composer-snap-tooltip {
+  background: rgba(15, 23, 42, 0.9);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+
+/* responsive tweaks */
+@media (max-width:960px){
+  #placeSearchContainer {
+    top: 76px;
+    width: min(360px, calc(100vw - 24px));
+  }
+  #composerHud {
+    top: 122px;
+    max-width: calc(100vw - 20px);
+  }
+  #composerHud.search-hidden {
+    top: 76px;
+  }
+  #helpPanel {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    top: 56px;
+    max-height: 75vh;
+  }
+}
+@media (max-width:768px){
+  .composer-card.open {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    top: auto;
+    width: auto;
+    max-height: 44vh;
+    z-index: 1009;
+    box-shadow: 0 -4px 24px rgba(15, 23, 42, 0.22);
+  }
+  .composer-collapse-btn {
+    display: inline-flex;
+  }
+  .composer-segments-list {
+    max-height: 130px;
+  }
+}
+@media (max-width:600px){
+  .gpx-panel{ width: auto; max-width: calc(100vw - 175px); padding: 8px 0 64px 8px; }
+  .brand-box { padding: 6px 8px; gap: 7px; max-width: 100%; }
+  .rpa-stripes { height: 38px; width: 12px; }
+  .rpa-stripes .stripe-blue { width: 5px; }
+  .rpa-stripes .stripe-white { width: 3px; }
+  .rpa-stripes .stripe-green { width: 4px; }
+  .brand-box #logoRPA { height: 34px; max-width: 32px; }
+  .brand-box .brand-title { font-size: 12px; }
+  .upload-btn, .composer-open-btn { padding: 4px 8px; font-size: 11px; }
+  #basemaps { top: 8px; right: 8px; }
+  #basemapBtn { width: 42px; height: 42px; }
+  #kmToggle{ right: 64px; top: 8px; padding: 4px 7px; min-width: 68px; }
+  #helpBtn{ right: 142px; top: 8px; width: 32px; height: 32px; font-size: 14px; }
+  #placeSearchContainer { top: 96px; }
+  #composerHud { top: 142px; padding: 5px 9px; gap: 6px; font-size: 11px; }
+  #composerHud.search-hidden { top: 96px; }
+  .side-panel{ width:260px; right:-280px; }
+  .side-panel .handle{ left:-24px; }
+}
+
+/* PWA Install & Offline Indicator */
+.pwa-install-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: #0f172a;
+  color: #ffffff;
+  border: 1px solid #0f172a;
+  border-radius: 8px;
+  padding: 5px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+.pwa-install-btn:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+}
+.pwa-side-install-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+.pwa-side-install-btn:hover {
+  filter: brightness(1.06);
+}
+#offlineIndicator {
+  position: fixed;
+  bottom: 52px;
+  left: 12px;
+  z-index: 1012;
+  display: none;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+#offlineIndicator.visible {
+  display: flex;
+}
+#iosInstallModal {
+  position: fixed;
+  inset: 0;
+  z-index: 1020;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.52);
+}
+#iosInstallModal.open {
+  display: flex;
+}
+.ios-install-dialog {
+  width: 100%;
+  max-width: 340px;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ios-install-dialog h4 {
+  margin: 0 0 8px 0;
+  font-size: 15px;
+}
+.ios-install-dialog button {
+  margin-top: 12px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-weight: 600;
+  cursor: pointer;
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="gpx-panel" id="gpxPanel">
+  <div class="brand-box" id="brandBox">
+    <div class="rpa-stripes" title="Couleurs officielles du club RPA : Bleu ciel, Blanc, Vert" aria-hidden="true">
+      <span class="stripe-blue"></span>
+      <span class="stripe-white"></span>
+      <span class="stripe-green"></span>
+    </div>
+    <div class="logo-box">
+      <img id="logoRPA" src="https://fabriziodelarusta.github.io/icons/logo-RPA_bleu.png" alt="Logo RPA" />
+    </div>
+    <div class="brand-content">
+      <div class="brand-title">Afficheur GPX</div>
+      <div class="brand-actions">
+        <label class="upload-btn" for="gpxInput">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Importer GPX</span>
+        </label>
+        <button type="button" class="composer-open-btn" id="composerToggleBtn" title="Composer une nouvelle trace GPX à partir de tronçons">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+          <span>Composer</span>
+        </button>
+        <button type="button" class="pwa-install-btn" id="pwaTopInstallBtn" title="Installer l'application sur votre appareil">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Installer</span>
+        </button>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="gpxInput" multiple accept=".gpx"/>
+
+  <!-- GPX Track Composer Card -->
+  <div class="composer-card" id="composerCard" aria-hidden="true">
+    <div class="composer-header">
+      <div class="composer-title">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+        <span>Composer une trace</span>
+      </div>
+      <div class="composer-header-actions">
+        <button type="button" class="composer-mode-btn picking" id="composerPickModeBtn" title="Activer ou mettre en pause le clic sur les traces">Clic actif</button>
+        <button type="button" class="composer-collapse-btn" id="composerCollapseBtn" title="Réduire / agrandir le panneau">▾</button>
+        <button type="button" class="composer-close-btn" id="composerCloseBtn" title="Fermer le compositeur">&times;</button>
+      </div>
+    </div>
+
+    <div class="composer-name-row composer-collapsible">
+      <input type="text" id="composerTrackName" class="composer-name-input" value="Trace_composee" placeholder="Nom de la trace GPX" />
+      <input type="color" id="composerColorInput" class="composer-color-input" value="#e11d48" title="Couleur d'aperçu et de la trace ajoutée" />
+    </div>
+
+    <div class="composer-brouter-row composer-collapsible">
+      <label class="composer-brouter-toggle" for="composerBrouterAuto">
+        <input type="checkbox" id="composerBrouterAuto" checked />
+        <span>Liaison BRouter</span>
+      </label>
+      <select id="composerBrouterProfile" class="composer-brouter-select" title="Profil de routage BRouter pour raccorder les sauts">
+        <option value="trekking" selected>Vélo rando (trekking)</option>
+        <option value="fastbike">Vélo route (fastbike)</option>
+        <option value="mtb">VTT (mtb)</option>
+        <option value="shortest">Piéton / court</option>
+      </select>
+    </div>
+
+    <div class="composer-stats" id="composerStats">
+      <span><strong>0</strong> tronçon</span>
+      <span><strong>0.0 km</strong></span>
+      <span>D+ 0 m</span>
+    </div>
+
+    <div class="composer-segments-list composer-collapsible" id="composerSegmentsList"></div>
+
+    <div class="composer-footer-tools composer-collapsible">
+      <button type="button" class="composer-mini-btn" id="composerReverseAllBtn" disabled title="Inverser l'ordre et le sens de toute la trace">⇄ Inverser tout</button>
+      <button type="button" class="composer-mini-btn" id="composerBridgeAllBtn" style="display:none;" title="Raccorder tous les sauts via BRouter">⚡ Raccorder</button>
+      <button type="button" class="composer-mini-btn" id="composerClearBtn" disabled title="Supprimer tous les tronçons">Tout effacer</button>
+    </div>
+
+    <div class="composer-primary-actions composer-collapsible">
+      <button type="button" class="composer-action-btn secondary" id="composerAddTrackBtn" disabled title="Ajouter cette composition comme trace supplémentaire sur la carte">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Afficher trace</span>
+      </button>
+      <button type="button" class="composer-action-btn primary" id="composerExportBtn" disabled title="Télécharger la trace composée au format .gpx">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Sauver .gpx</span>
+      </button>
+    </div>
+
+    <div class="composer-feedback composer-collapsible" id="composerFeedback"></div>
+  </div>
+
+  <div id="gpxList"></div>
+</div>
+
+<!-- Floating HUD for GPX Composer -->
+<div id="composerHud" aria-live="polite">
+  <span class="composer-hud-step step-a" id="composerHudStep">A</span>
+  <span class="composer-hud-text" id="composerHudText">Cliquez Départ (A) sur une trace affichée</span>
+  <button type="button" class="composer-hud-btn" id="composerHudCancelA" style="display:none;">Annuler A</button>
+  <button type="button" class="composer-hud-btn" id="composerHudPause">Pause</button>
+  <button type="button" class="composer-hud-btn" id="composerHudClose" title="Quitter le mode Composer">Fermer &times;</button>
+</div>
+
+<!-- Help Panel -->
+<!-- Help Panel -->
+<div id="helpPanel">
+  <div class="help-header">
+    <span>Aide rapide</span>
+    <button id="helpClose">&times;</button>
+  </div>
+  <div class="help-content">
+    <ul>
+      <li>📁 <strong>Importer GPX</strong> — Ajouter des traces GPX à la carte.</li>
+      <li>☑️ <strong>Checkbox GPX</strong> — Afficher ou masquer la trace GPX.</li>
+      <li>
+  <span style="display:inline-block; width:16px; height:16px; background:#007bff; border:1px solid #333; margin-right:6px; vertical-align:middle;"></span>
+  🎨 <strong>Sélecteur de couleur</strong> — Changer la couleur de la trace GPX et du graphique.
+</li>
+
+
+      <li>📈 <strong>Afficher/masquer élévation</strong> — Afficher ou cacher le graphique d’altitude pour cette trace.</li>
+      <li>
+        <span style="display:inline-block; width:16px; height:16px; background:white; color:black; font-weight:bold; text-align:center; line-height:16px; border:1px solid black; margin-right:6px; vertical-align:middle;">-</span>
+        <strong>Supprimer GPX</strong> — Retirer la trace de la carte et de la liste.
+      </li>
+
+
+      <li>
+        <div style="
+          display:inline-block;
+          background:#007bff;
+          color:white;
+          border-radius:4px;
+          padding:6px 4px;
+          font-size:11px;
+          text-align:center;
+          user-select:none;
+          vertical-align:middle;
+          min-width:50px;
+          line-height:1.2em;
+        ">
+          KM<br><span style="font-size:10px;">Bornes Km affichées</span>
+        </div>
+        — Activer/désactiver l’affichage des bornes kilométriques. Intervalle entre bornes défini dans le panneau droit.
+      </li>
+
+
+      <li>
+  <div style="
+    display:inline-block;
+    width:32px;
+    height:32px;
+    border-radius:50%;
+    background:transparent;
+    color:#1e7e34;
+    border:2px solid #1e7e34;
+    font-weight:900;
+    text-align:center;
+    line-height:32px;
+    font-size:16px;
+    text-shadow:
+      1px 0 #1e7e34,
+     -1px 0 #1e7e34,
+      0 1px #1e7e34,
+      0 -1px #1e7e34;
+    vertical-align:middle;
+    margin-right:6px;
+  ">
+    ?
+  </div>
+  — Ouvre cette aide.
+</li>
+
+<li>
+<div style="
+display:inline-flex;
+width:14px;
+height:42px;
+background:#007bff;
+border-radius:4px 0 0 4px;
+align-items:center;
+justify-content:center;
+box-shadow:0 2px 6px rgba(0,0,0,0.2);
+vertical-align:middle;
+margin-right:6px;
+">
+<div style="width:16px; height:12px; display:flex; flex-direction:column; justify-content:space-between;">
+<span style="display:block; height:2px; background:rgba(255,255,255,0.95); border-radius:2px;"></span>
+<span style="display:block; height:2px; background:rgba(255,255,255,0.95); border-radius:2px;"></span>
+<span style="display:block; height:2px; background:rgba(255,255,255,0.95); border-radius:2px;"></span>
+</div>
+</div>
+— Ouvre le panneau droit
+</li>
+
+<li>
+<div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;">
+<img src="https://fabriziodelarusta.github.io/icons/OSM.png"
+   alt="OSM" style="width:50px; height:50px; object-fit:cover; border:1px solid #ccc; border-radius:4px;">
+<span>Cliquer pour changer de carte</span>
+</div>
+<div style="display:flex; flex-direction:column; gap:4px; margin-left:56px;">
+<div style="display:flex; align-items:center; gap:6px;">
+<img src="https://fabriziodelarusta.github.io/icons/velo_1.png"
+     alt="Carte avec pistes cyclcables de OpenCycleMap" style="width:50px; height:50px; object-fit:cover; border:1px solid #ccc; border-radius:4px;">
+<span>Carte avec pistes cyclcables de OpenCycleMap</span>
+</div>
+<div style="display:flex; align-items:center; gap:6px;">
+<img src="https://fabriziodelarusta.github.io/icons/sat.png"
+     alt="Carte satellite" style="width:50px; height:50px; object-fit:cover; border:1px solid #ccc; border-radius:4px;">
+<span>Carte satellite</span>
+</div>
+<div style="display:flex; align-items:center; gap:6px;">
+<img src="https://fabriziodelarusta.github.io/icons/Network.png"
+     alt="Carte avec moyens de transport" style="width:50px; height:50px; object-fit:cover; border:1px solid #ccc; border-radius:4px;">
+<span>Carte avec moyens de transport</span>
+</div>
+</div>
+</li>
+
+<li style="display:flex; align-items:center; gap:6px;">
+<span class="km-circle" style="border-color:#007bff;">15</span>
+<span>Cercle KM — Borne kilométrique le long de la trace.</span>
+</li>
+
+
+      <li>🔍 <strong>Barre de recherche</strong> — Rechercher une ville ou un lieu (activable dans le panneau Paramètres à droite).</li>
+      <li>📍 <strong>POI OpenStreetMap</strong> — Activez les POI dans le panneau Paramètres (rayon max 20 km au centre de l'écran) pour afficher hébergements, sites culturels et sites naturels, puis utilisez <em>Actualiser POI</em> après un déplacement.</li>
+      <li>✂️ <strong>Composer une trace GPX</strong> — Cliquez sur <em>Composer</em> puis sélectionnez des tronçons (Départ A → Arrivée B) directement sur les traces affichées, inversez leur sens (⇄), réorganisez-les (↑/↓ ou glisser-déposer), ajoutez la trace à la carte ou sauvegardez-la en fichier <code>.gpx</code>.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- Top-Center Place Search Box -->
+<div id="placeSearchContainer" aria-hidden="true">
+  <div class="place-search-bar">
+    <svg class="place-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8"></circle>
+      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+    </svg>
+    <input
+      type="text"
+      id="placeSearchInput"
+      placeholder="Rechercher une ville, un lieu..."
+      autocomplete="off"
+      role="combobox"
+      aria-expanded="false"
+      aria-autocomplete="list"
+      aria-controls="placeSearchResults"
+    />
+    <span id="placeSearchSpinner" class="place-search-spinner" aria-hidden="true"></span>
+    <button type="button" id="placeSearchClear" title="Effacer la recherche" aria-label="Effacer la recherche">&times;</button>
+  </div>
+  <div id="placeSearchResults" role="listbox" aria-label="Propositions de lieux"></div>
+</div>
+
+<div class="side-panel" id="sidePanel" aria-hidden="true">
+  <div class="handle" id="panelHandle" title="Paramètres — ouvrir/fermer">
+    <div class="bars" aria-hidden="true"><span></span><span></span><span></span></div>
+  </div>
+  <div class="side-panel-scroll">
+    <h3>Paramètres</h3>
+    <div style="font-size:12px;color:#333;">Affiche les bornes kilométriques le long des traces GPX.</div>
+    <div class="param-row" style="margin-top:4px;">
+      <label for="kmInterval">Intervalle bornes (km):</label>
+      <input type="number" id="kmInterval" min="5" max="95" step="5" value="15" />
+    </div>
+    <div style="font-size:12px;color:#666;">Entrez une valeur multiple de 5 (ex: 5,10,15,20...).</div>
+
+    <div class="param-divider"></div>
+
+    <label class="param-checkbox-row" for="enableSearchCheckbox">
+      <input type="checkbox" id="enableSearchCheckbox" checked />
+      <span><strong>Recherche de lieu</strong><br><span style="font-size:11px;color:#64748b;">Affiche la barre de recherche ville / lieu en haut au centre.</span></span>
+    </label>
+
+    <div class="param-divider"></div>
+
+    <label class="param-checkbox-row" for="enablePoiCheckbox">
+      <input type="checkbox" id="enablePoiCheckbox" />
+      <span><strong>POI (OpenStreetMap)</strong><br><span style="font-size:11px;color:#64748b;">Affiche les points d'intérêt dans un cercle au centre de l'écran.</span></span>
+    </label>
+
+    <div class="poi-controls" id="poiControls">
+      <div class="poi-radius-row">
+        <div class="poi-radius-header">
+          <span><strong>Rayon de recherche</strong></span>
+          <span style="color:#64748b;">max 20 km</span>
+        </div>
+        <div class="poi-radius-inputs">
+          <input type="range" id="poiRadiusRange" min="1" max="20" step="1" value="5" />
+          <input type="number" id="poiRadiusInput" min="1" max="20" step="1" value="5" />
+          <span style="font-size:12px;color:#475569;">km</span>
+        </div>
+      </div>
+
+      <div class="poi-categories" id="poiCategoriesContainer"></div>
+
+      <button type="button" class="poi-refresh-btn" id="poiRefreshBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        <span>Actualiser les POI</span>
+      </button>
+      <a class="poi-airbnb-btn" id="poiAirbnbLink" href="https://www.airbnb.com/s/homes" target="_blank" rel="noopener noreferrer" title="Ouvrir Airbnb cadré sur le cercle (Europe)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-5h6v5"/></svg>
+        <span>Voir les Airbnb dans ce cercle</span>
+      </a>
+      <a class="poi-booking-btn" id="poiBookingLink" href="https://www.booking.com/searchresults.fr.html" target="_blank" rel="noopener noreferrer" title="Ouvrir Booking sur la localité au centre du cercle">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M8 14h2.5a1.5 1.5 0 0 0 0-3H8v6h3a1.5 1.5 0 0 0 0-3H8"/></svg>
+        <span id="poiBookingLabel">Voir sur Booking</span>
+      </a>
+      <div class="poi-status-text" id="poiStatusText"></div>
+    </div>
+
+    <button type="button" class="pwa-side-install-btn" id="pwaInstallBtn">Installer l'application</button>
+
+    <div style="margin-top:auto; font-size:12px; color:#444;">
+      <strong>Note:</strong> le bouton <em>KM</em> active/désactive l'affichage.
+    </div>
+  </div>
+</div>
+
+<div id="poiFloatingBar">
+  <button type="button" id="poiFloatingRefresh" title="Actualiser les POI au centre du cercle">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+    <span id="poiFloatingLabel">Actualiser POI</span>
+  </button>
+  <a id="poiFloatingAirbnb" href="https://www.airbnb.com/s/homes" target="_blank" rel="noopener noreferrer" title="Ouvrir Airbnb cadré sur le cercle (Europe)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>
+    <span>Airbnb</span>
+  </a>
+  <a id="poiFloatingBooking" href="https://www.booking.com/searchresults.fr.html" target="_blank" rel="noopener noreferrer" title="Ouvrir Booking sur la localité au centre du cercle">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M8 14h2.5"/></svg>
+    <span>Booking</span>
+  </a>
+</div>
+
+<div id="basemaps">
+  <div style="display:flex; flex-direction:column; align-items:center; gap:2px;">
+    <img id="basemapBtn" src="https://FabriziodelaRusta.github.io/icons/OSM.png" alt="Choisir carte">
+    <div style="font-size:12px; color:black; background:rgba(255,255,255,0.5); padding:1px 4px; border-radius:4px; user-select:none;">Type de carte</div>
+  </div>
+  <div class="menu" id="basemapMenu">
+    <div class="menu-item" data-map="osm"><img src="https://fabriziodelarusta.github.io/icons/OSM.png"><div style="font-size:11px;">OSM</div></div>
+    <div class="menu-item" data-map="topomap"><img src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/13/2750/4196" onerror="this.onerror=null;this.src='https://fabriziodelarusta.github.io/icons/OSM.png'"><div style="font-size:11px;">TopoMap</div></div>
+    <div class="menu-item" data-map="opentopo"><img src="https://a.tile.opentopomap.org/13/4196/2750.png" onerror="this.onerror=null;this.src='https://fabriziodelarusta.github.io/icons/OSM.png'"><div style="font-size:11px;">OpenTopoMap</div></div>
+    <div class="menu-item" data-map="cycle"><img src="https://fabriziodelarusta.github.io/icons/velo_1.png"><div style="font-size:11px;">Cycle</div></div>
+    <div class="menu-item" data-map="esri"><img src="https://fabriziodelarusta.github.io/icons/sat.png"><div style="font-size:11px;">Satellite</div></div>
+    <div class="menu-item" data-map="transport"><img src="https://fabriziodelarusta.github.io/icons/Network.png"><div style="font-size:11px;">Transport</div></div>
+  </div>
+</div>
+
+<!-- <div id="zoomControlContainer"><div id="zoomLevel">Zoom: 8</div></div> -->
+<div id="helpBtn" title="Aide">?</div>
+
+
+<div id="footer">v<sub id="version">1.01</sub> — Fabrizio de la Rusta</div>
+
+<div id="scaleContainer"><div id="customScale"><div class="black"></div><div class="white"></div></div><div id="scaleValue">0 m</div></div>
+<div id="kmToggle" class="off" title="Afficher / Masquer bornes KM">KM</div>
+<canvas id="elevChart"></canvas>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-gpx@1.7.0/gpx.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<script>
+
+const helpBtn = document.getElementById('helpBtn');
+const helpPanel = document.getElementById('helpPanel');
+const helpClose = document.getElementById('helpClose');
+
+helpBtn.addEventListener('click', () => {
+  helpPanel.style.display = 'flex';
+});
+
+helpClose.addEventListener('click', () => {
+  helpPanel.style.display = 'none';
+});
+
+// Fermeture si clic en dehors
+document.addEventListener('click', (e) => {
+  if (!helpPanel.contains(e.target) && e.target !== helpBtn) {
+    helpPanel.style.display = 'none';
+  }
+});
+
+
+// Carte
+const map = L.map('map', {zoomControl:false}).setView([50.8503, 4.3517], 8);
+L.control.zoom({position:'bottomright'}).addTo(map);
+
+// document.getElementById('zoomLevel').textContent = "Zoom: " + map.getZoom();
+//map.on('zoomend', ()=>{ document.getElementById('zoomLevel').textContent = "Zoom: " + map.getZoom(); });
+
+// GPX panel wheel forwarding
+const panel = document.querySelector('.gpx-panel');
+panel.addEventListener('wheel', e => { map.scrollWheelZoom._onWheel(e); }, { passive: false });
+
+// Basemaps
+const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+let topomapLayer, cycleLayer, esriLayer, transportLayer, opentopoLayer;
+const basemapBtn = document.getElementById('basemapBtn');
+const basemapMenu = document.getElementById('basemapMenu');
+
+basemapBtn.addEventListener('click', e=>{
+    basemapMenu.style.display = basemapMenu.style.display==='flex'?'none':'flex';
+    e.stopPropagation();
+});
+basemapMenu.addEventListener('click', e=> e.stopPropagation());
+document.addEventListener('click', ()=> basemapMenu.style.display='none');
+
+document.querySelectorAll(".menu-item").forEach(item=>{
+  item.addEventListener("click", ()=>{
+    const val = item.dataset.map;
+    const logo = document.getElementById('logoRPA');
+    if (logo) {
+      // In white box: blue logo is standard and always legible on white
+      logo.src = "https://fabriziodelarusta.github.io/icons/logo-RPA_bleu.png";
+    }
+
+    const allBaseLayers = [osm, topomapLayer, opentopoLayer, cycleLayer, esriLayer, transportLayer].filter(Boolean);
+    allBaseLayers.forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
+
+    let layer;
+    if(val==='osm') layer=osm;
+    if(val==='topomap'){
+      if(!topomapLayer) {
+        topomapLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 19,
+          attribution: 'Tiles &copy; Esri &mdash; World Topo Map'
+        });
+      }
+      layer=topomapLayer;
+    }
+    if(val==='opentopo'){
+      if(!opentopoLayer) {
+        opentopoLayer = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+          maxZoom: 17,
+          attribution: 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM | Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)'
+        });
+      }
+      layer=opentopoLayer;
+    }
+    if(val==='cycle'){ if(!cycleLayer) cycleLayer=L.tileLayer("https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=a3cdc04d611c4ec591339bb435edb569"); layer=cycleLayer; }
+    if(val==='esri'){ if(!esriLayer) esriLayer=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"); layer=esriLayer; }
+    if(val==='transport'){ if(!transportLayer) transportLayer=L.tileLayer("https://tile.thunderforest.com/transport/{z}/{x}/{y}.png?apikey=a3cdc04d611c4ec591339bb435edb569"); layer=transportLayer; }
+    if(layer) layer.addTo(map);
+    basemapBtn.src = item.querySelector("img").src;
+  });
+});
+
+// GPX import et gestion
+const gpxInput = document.getElementById('gpxInput');
+const gpxList = document.getElementById('gpxList');
+const gpxLayers = [];
+const gpxMeta = new Map();
+let gpxLoadingCount = 0;
+let gpxNeedsFit = false;
+
+const colors = [
+  // --- Tons normaux (7) ---
+  '#007bff', // bleu
+  '#ff0000', // rouge
+  '#00a800', // vert
+  '#ff00ff', // magenta
+  '#00ffff', // cyan
+  '#ffa500', // orange
+  '#800080', // violet
+
+  // --- Tons foncés (7) ---
+  '#0056b3', // bleu foncé
+  '#b30000', // rouge foncé
+  '#006400', // vert foncé
+  '#b300b3', // magenta foncé
+  '#009999', // cyan foncé
+  '#cc8400', // orange foncé
+  '#4b004b', // violet foncé
+
+  // --- Tons clairs (7) ---
+  '#66b2ff', // bleu clair
+  '#ff6666', // rouge clair
+  '#66cc66', // vert clair
+  '#ff66ff', // magenta clair
+  '#66ffff', // cyan clair
+  '#ffcc66', // orange clair
+  '#c080c0'  // violet clair
+];
+
+let colorIndex = 0;
+
+// 🔹 Fonction pour attribuer une couleur différente à chaque GPX
+//function getNextColor() {
+//  const usedColors = gpxLayers.map(l =>
+//    l.getLayers().find(sub => sub instanceof L.Polyline)?.options.color
+//  ).filter(c => !!c);
+//
+//  for (const c of colors) {
+//    if (!usedColors.includes(c)) return c;
+//  }//
+//
+//  // Si toutes les couleurs sont utilisées, recommencer proprement
+//  return colors[gpxLayers.length % colors.length];
+//}
+
+
+
+
+// KM toggle
+let showKm = true;
+const kmToggle = document.getElementById('kmToggle');
+const kmIntervalInput = document.getElementById('kmInterval');
+
+//const sidePanel = document.getElementById('sidePanel');
+//const panelHandle = document.getElementById('panelHandle');
+//panelHandle.addEventListener('click', ()=> setPanelOpen(!sidePanel.classList.contains('open')));
+//function setPanelOpen(open){ sidePanel.classList.toggle('open', open); sidePanel.setAttribute('aria-hidden', !open); }
+
+const sidePanel = document.getElementById('sidePanel');
+const panelHandle = document.getElementById('panelHandle');
+
+panelHandle.addEventListener('click', ()=> setPanelOpen(!sidePanel.classList.contains('open')));
+
+function setPanelOpen(open){
+  sidePanel.classList.toggle('open', open);
+  sidePanel.setAttribute('aria-hidden', !open);
+}
+
+/* --- AJOUT : fermeture au clic extérieur --- */
+document.addEventListener('click', (e) => {
+  if (!sidePanel.classList.contains('open')) return;
+  if (sidePanel.contains(e.target)) return;
+  if (panelHandle.contains(e.target)) return;
+  setPanelOpen(false);
+});
+
+
+function updateKmToggleUI(){
+  kmToggle.classList.toggle('off', !showKm);
+  kmToggle.innerHTML = showKm
+    ? '<span class="km-title">KM</span><span class="km-desc">Bornes affichées</span>'
+    : '<span class="km-title">KM</span><span class="km-desc">Bornes masquées</span>';
+}
+kmToggle.addEventListener('click', ()=>{ showKm=!showKm; updateKmToggleUI(); refreshAllKmMarkers(); });
+updateKmToggleUI();
+
+kmIntervalInput.addEventListener('change', ()=>{
+  let v = Math.max(5, Math.min(95, Math.round((parseInt(kmIntervalInput.value)||20)/5)*5));
+  kmIntervalInput.value = v;
+  refreshAllKmMarkers();
+});
+
+// GPX import
+function setLayerPolylinesVisible(l, visible) {
+  if (l instanceof L.Polyline) {
+    if (visible) {
+      if (!map.hasLayer(l)) l.addTo(map);
+    } else {
+      if (map.hasLayer(l)) map.removeLayer(l);
+    }
+  } else if (l.eachLayer) {
+    l.eachLayer(sub => setLayerPolylinesVisible(sub, visible));
+  }
+}
+
+function setLayerPolylinesColor(l, newColor) {
+  if (l instanceof L.Polyline) {
+    l.setStyle({ color: newColor });
+  } else if (l.eachLayer) {
+    l.eachLayer(sub => setLayerPolylinesColor(sub, newColor));
+  }
+}
+
+function notifyGpxInventoryChanged(removedLayer) {
+  if (typeof window.__onGpxInventoryChange === 'function') {
+    window.__onGpxInventoryChange(removedLayer || null);
+  }
+}
+
+function addGpxFromText(name, rawText, options = {}) {
+  if (!rawText) return;
+  const fitBounds = options.fitBounds !== false;
+  // Supprimer les waypoints pour isoler la trace
+  const filteredText = rawText.replace(/<wpt[\s\S]*?<\/wpt>/gi, '');
+
+  const blob = new Blob([filteredText], { type: 'application/gpx+xml' });
+  const url = URL.createObjectURL(blob);
+  const color = options.color || colors[colorIndex++ % colors.length];
+
+  const hasTrack = /<trk[\s>]/i.test(filteredText);
+  const layer = new L.GPX(url, {
+    async: true,
+    gpx_options: { parseElements: hasTrack ? ['track'] : ['route'] },
+    marker_options: { startIconUrl: '', endIconUrl: '', shadowUrl: '', wptIconUrls: [] },
+    polyline_options: { weight: 4, color: color, opacity: 0.9 }
+  })
+  .on('loaded', () => {
+    URL.revokeObjectURL(url);
+
+    gpxLayers.push(layer);
+    gpxMeta.set(layer, {
+      kmMarkers: [],
+      showElevation: false,
+      name,
+      color,
+      visible: true
+    });
+    addGpxToList(name, layer, color);
+
+    if (showKm) createKmMarkersForLayer(layer);
+    if (fitBounds) setTimeout(fitMapToAllGpx, 0);
+    notifyGpxInventoryChanged();
+  })
+  .addTo(map);
+}
+
+function loadGpxFile(file) {
+    if (!file.name.toLowerCase().endsWith('.gpx')) {
+        alert("Fichier non valide : " + file.name);
+        return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = function(e) {
+        const text = e.target.result;
+        if (!text) return;
+        addGpxFromText(file.name, text, { fitBounds: true });
+    };
+
+    reader.readAsText(file);
+    gpxInput.value = '';
+}
+
+// Support glisser-déposer de fichiers GPX sur la fenêtre
+window.addEventListener('dragover', e => {
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+});
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  if (e.dataTransfer && e.dataTransfer.files) {
+    Array.from(e.dataTransfer.files).forEach(f => {
+      if (f.name.toLowerCase().endsWith('.gpx')) loadGpxFile(f);
+    });
+  }
+});
+
+// Fonction pour calculer le bounds complet d'un layer (tous segments)
+function getBoundsForLayer(layer) {
+    const bounds = L.latLngBounds([]);
+    function walk(l) {
+        if (l instanceof L.Polyline) bounds.extend(l.getBounds());
+        else if (l.eachLayer) l.eachLayer(walk);
+    }
+    walk(layer);
+    return bounds.isValid() ? bounds : null;
+}
+
+
+function getAllLatLngsFromLayer(layer) {
+  const all = [];
+
+  function walk(l) {
+    if (l instanceof L.Polyline) {
+      const pts = flattenLatLngs(l.getLatLngs());
+
+      pts.forEach(pt => {
+        pt.alt = pt.alt ?? pt.ele ?? pt.meta?.ele ?? 0;
+        all.push(pt);
+      });
+
+    } else if (l.eachLayer) {
+      l.eachLayer(child => walk(child));
+    }
+  }
+  walk(layer);
+
+  console.log("KM ▶ polylines trouvées:", all.length);
+  return all;
+}
+
+
+function fitMapToAllGpx() {
+    if (gpxLayers.length === 0) return;
+
+    let bounds = L.latLngBounds([]);
+
+    gpxLayers.forEach(layer => {
+        const meta = gpxMeta.get(layer);
+        if (meta && meta.visible === false) return;
+        const b = getBoundsForLayer(layer);
+        if (b) bounds.extend(b);
+    });
+
+    if (bounds.isValid()) {
+        map.fitBounds(bounds.pad(0.05), { animate: true });
+    }
+}
+
+
+
+// Pour tout import GPX
+gpxInput.addEventListener('change', () => {
+    Array.from(gpxInput.files).forEach(file => loadGpxFile(file));
+});
+
+
+// Fonction pour ajouter GPX dans la liste avec boutons couleur, elevation, supprimer
+function addGpxToList(name, layer, color){
+  const div = document.createElement('div'); div.className='gpxItem';
+  const checkbox = document.createElement('input'); checkbox.type='checkbox'; checkbox.checked=true; checkbox.layerRef=layer;
+
+  checkbox.addEventListener('change', ()=>{
+      setLayerPolylinesVisible(layer, checkbox.checked);
+      const meta = gpxMeta.get(layer);
+      if(meta) {
+        meta.visible = checkbox.checked;
+        if(meta.kmMarkers) meta.kmMarkers.forEach(m=> checkbox.checked ? m.addTo(map) : map.removeLayer(m));
+      }
+      refreshAllKmMarkers();
+      notifyGpxInventoryChanged();
+  });
+
+  const elevBtn = document.createElement('button'); elevBtn.textContent='📈'; elevBtn.title='Afficher/masquer élévation';
+  elevBtn.style.marginLeft='4px'; elevBtn.style.fontSize='14px'; elevBtn.style.width='24px';
+  elevBtn.addEventListener('click', ()=>{
+    const meta = gpxMeta.get(layer);
+    if(!meta) return;
+    // Désactiver l'élevation sur tous les autres GPX
+    gpxLayers.forEach(l=>{ if(l!==layer) gpxMeta.get(l).showElevation=false; });
+    meta.showElevation = !meta.showElevation;
+    refreshElevationCharts();
+  });
+
+  const colorPicker = document.createElement('input');
+  colorPicker.type = 'color';
+  colorPicker.value = color;
+
+  colorPicker.addEventListener('input', () => {
+      const newColor = colorPicker.value;
+      const meta = gpxMeta.get(layer);
+      if (meta) meta.color = newColor;
+
+      // 1️⃣ Mettre à jour le style du polyline sur la carte
+      setLayerPolylinesColor(layer, newColor);
+
+      // Mettre à jour la couleur de la chart si active
+      if(elevChart){
+          elevChart.data.datasets.forEach(ds=>{
+              if(ds._layerRef===layer){
+                  ds.borderColor=newColor;
+                  ds._layerColor=newColor;
+              }
+          });
+          elevChart.update();
+      }
+
+      // 3️⃣ Redessiner la chart pour appliquer la nouvelle couleur de légende
+      if(elevChart) elevChart.update();
+      notifyGpxInventoryChanged();
+  });
+
+  const removeBtn = document.createElement('button'); removeBtn.textContent='-';
+
+  // 🔹 Fonction récursive pour supprimer tous les segments
+  function removeLayerRecursively(l) {
+      if (l instanceof L.Polyline) map.removeLayer(l);
+      else if (l.eachLayer) l.eachLayer(sub => removeLayerRecursively(sub));
+  }
+
+  removeBtn.addEventListener('click', ()=>{
+      removeLayerRecursively(layer);  // supprime tous les segments du GPX
+
+      const meta = gpxMeta.get(layer);
+      if(meta && meta.kmMarkers) meta.kmMarkers.forEach(m=> map.removeLayer(m));
+
+      gpxList.removeChild(div);
+      const idx = gpxLayers.indexOf(layer); if(idx>-1) gpxLayers.splice(idx,1);
+      gpxMeta.delete(layer);
+      refreshElevationCharts();
+      notifyGpxInventoryChanged(layer);
+
+      // recentre la carte après suppression
+      setTimeout(fitMapToAllGpx, 0);
+  });
+
+  const label = document.createElement('span'); label.textContent=name;
+  div.appendChild(checkbox); div.appendChild(label); div.appendChild(colorPicker); div.appendChild(elevBtn); div.appendChild(removeBtn);
+  gpxList.appendChild(div);
+}
+
+// --- KM markers logic ---
+function clearAllKmMarkers(){ for(const [layer,meta] of gpxMeta.entries()){ if(meta && meta.kmMarkers){ meta.kmMarkers.forEach(m=> map.removeLayer(m)); meta.kmMarkers=[]; } } }
+function refreshAllKmMarkers(){
+    clearAllKmMarkers();
+    if(!showKm) return;
+
+    for(const layer of gpxLayers){
+        // Trouver la checkbox associée
+        const itemDiv = Array.from(gpxList.children)
+            .find(div => {
+                const chk = div.querySelector('input[type="checkbox"]');
+                return chk && chk.layerRef === layer;
+            });
+        const checkbox = itemDiv ? itemDiv.querySelector('input[type="checkbox"]') : null;
+
+        // Si la checkbox existe et est cochée, créer les km markers
+        if(checkbox && checkbox.checked){
+            createKmMarkersForLayer(layer);
+        }
+    }
+}
+
+const GPS_GAP_METERS = 200;
+
+function createKmMarkersForLayer(layer) {
+    const meta = gpxMeta.get(layer) || { kmMarkers: [] };
+    meta.kmMarkers.forEach(m => map.removeLayer(m));
+    meta.kmMarkers = [];
+
+    const kmInterval = (parseInt(kmIntervalInput.value) || 1) * 1000; // km en mètres
+    let cumDistance = 0; // distance cumulée totale du layer
+    let nextKmMark = kmInterval; // prochain km à placer
+
+    function processLayer(l) {
+        if (l.getLatLngs) {
+            const points = flattenLatLngs(l.getLatLngs()).map(pt => L.latLng(pt));
+            for (let i = 1; i < points.length; i++) {
+                const p0 = points[i - 1];
+                const p1 = points[i];
+                const segDist = p0.distanceTo(p1);
+
+                if (!isFinite(segDist) || segDist <= 0) continue;
+
+                // placer tous les markers nécessaires sur ce segment
+                while (cumDistance + segDist >= nextKmMark) {
+                    const ratio = (nextKmMark - cumDistance) / segDist;
+                    const lat = p0.lat + (p1.lat - p0.lat) * ratio;
+                    const lng = p0.lng + (p1.lng - p0.lng) * ratio;
+
+                    const html = `<div class="km-circle">${Math.round(nextKmMark / 1000)}</div>`;
+                    const marker = L.marker([lat, lng], {
+                        icon: L.divIcon({ className:'', html, iconSize:null, iconAnchor:[9,9] })
+                    }).addTo(map);
+
+                    meta.kmMarkers.push(marker);
+                    nextKmMark += kmInterval;
+                }
+
+                cumDistance += segDist; // ajouter toute la distance du segment
+            }
+        } else if (l.eachLayer) {
+            l.eachLayer(processLayer);
+        }
+    }
+
+    processLayer(layer);
+
+    // placer un marker final exactement au dernier point
+    const lastPoint = (function getLastPoint(l) {
+        if (l.getLatLngs) {
+            const pts = flattenLatLngs(l.getLatLngs()).map(pt => L.latLng(pt));
+            return pts[pts.length - 1];
+        } else if (l.eachLayer) {
+            let p;
+            l.eachLayer(sub => { p = getLastPoint(sub) || p; });
+            return p;
+        }
+    })(layer);
+
+    if (lastPoint) {
+        const kmLabel = Math.round(cumDistance / 1000);
+        const html = `<div class="km-circle">${kmLabel}</div>`;
+        const marker = L.marker([lastPoint.lat, lastPoint.lng], {
+            icon: L.divIcon({ className:'', html, iconSize:null, iconAnchor:[9,9] })
+        }).addTo(map);
+        meta.kmMarkers.push(marker);
+    }
+
+    gpxMeta.set(layer, meta);
+}
+
+
+function flattenLatLngs(arr){ const out=[]; (function rec(a){ if(!a) return; if(Array.isArray(a)) a.forEach(e=>rec(e)); else if(a && typeof a.lat==='number' && typeof a.lng==='number') out.push(a); })(arr); return out; }
+function getLatLngsWithAltitude(polyline) {
+    const latlngs = flattenLatLngs(polyline.getLatLngs());
+    return latlngs.map(ll => ({
+        lat: ll.lat,
+        lng: ll.lng,
+        alt: ll.alt !== undefined ? ll.alt : (ll.ele !== undefined ? ll.ele : 0)
+    }));
+}
+
+// --- Elevation Charts ---
+// --- Elevation Charts ---
+let elevChart = null;
+
+// Hover marker sur la carte
+let hoverMarker = L.circleMarker([0,0], {
+    radius: 6,
+    color: 'red',
+    fillColor: 'red',
+    fillOpacity: 0.8,
+    interactive: false
+});
+// Ajout du marker sur la carte
+let hoverMarkerAdded = false;
+
+function updateHoverMarker(latlng){
+  if(!hoverMarkerAdded){
+    hoverMarker.addTo(map);
+    hoverMarkerAdded = true;
+  }
+  hoverMarker.setLatLng(latlng);
+}
+
+function hideHoverMarker(){
+  if(hoverMarkerAdded){
+    map.removeLayer(hoverMarker);
+    hoverMarkerAdded = false;
+  }
+}
+  
+// Plugin Chart.js : dessine un point sur le profil
+const hoverPointPlugin = {
+    id: 'hoverPointPlugin',
+    afterDatasetsDraw(chart, args, options) {
+        const ctx = chart.ctx;
+        const dataset = chart.getDatasetMeta(0);
+        if (!dataset || !dataset.data) return;
+
+        const active = chart.getActiveElements();
+        if (active.length === 0) return;
+
+        const point = active[0];
+        const x = point.element.x;
+        const y = point.element.y;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = 'red';
+        ctx.strokeStyle = 'white';
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+    }
+};
+
+// Renvoie le point lat/lng au point de distance (en mètres) sur la trace
+function findLatLngAtDistance(latlngs, targetDist) {
+  let cum = 0;
+  for (let i = 1; i < latlngs.length; i++) {
+    const p0 = latlngs[i - 1];
+    const p1 = latlngs[i];
+    const seg = p0.distanceTo(p1);
+    if (!isFinite(seg) || seg <= 0) continue;
+    if (cum + seg >= targetDist) {
+      const ratio = (targetDist - cum) / seg;
+      return L.latLng(
+        p0.lat + (p1.lat - p0.lat) * ratio,
+        p0.lng + (p1.lng - p0.lng) * ratio
+      );
+    }
+    cum += seg;
+  }
+  return latlngs[latlngs.length - 1];
+}
+
+// Nettoie les altitudes aberrantes (ex: -99999 sentinelles Cirkwi/MNT) ou manquantes par interpolation linéaire selon la distance
+function sanitizeSegmentElevations(pts) {
+  if (!pts || pts.length === 0) return pts;
+  const MIN_VALID_ALT = -450;
+  const MAX_VALID_ALT = 9000;
+
+  // Distances cumulées le long du segment
+  const cumDists = [0];
+  for (let i = 1; i < pts.length; i++) {
+    const d = pts[i - 1].distanceTo(pts[i]);
+    cumDists[i] = cumDists[i - 1] + (isFinite(d) && d > 0 ? d : 0);
+  }
+
+  // Identifier les points avec altitude plausible
+  const validIndices = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i].alt;
+    if (a !== null && a !== undefined && isFinite(a) && a >= MIN_VALID_ALT && a <= MAX_VALID_ALT) {
+      validIndices.push(i);
+    } else {
+      pts[i].alt = null;
+    }
+  }
+
+  // Aucune altitude valide dans ce segment -> 0 m partout
+  if (validIndices.length === 0) {
+    pts.forEach(p => { p.alt = 0; });
+    return pts;
+  }
+
+  // Remplir les extrémités avant le 1er point valide et après le dernier point valide
+  const firstValid = validIndices[0];
+  for (let i = 0; i < firstValid; i++) {
+    pts[i].alt = pts[firstValid].alt;
+  }
+  const lastValid = validIndices[validIndices.length - 1];
+  for (let i = lastValid + 1; i < pts.length; i++) {
+    pts[i].alt = pts[lastValid].alt;
+  }
+
+  // Interpolation linéaire entre points valides consécutifs
+  for (let v = 0; v < validIndices.length - 1; v++) {
+    const i0 = validIndices[v];
+    const i1 = validIndices[v + 1];
+    if (i1 - i0 <= 1) continue;
+
+    const a0 = pts[i0].alt;
+    const a1 = pts[i1].alt;
+    const d0 = cumDists[i0];
+    const span = cumDists[i1] - d0;
+
+    for (let k = i0 + 1; k < i1; k++) {
+      const ratio = span > 0 ? (cumDists[k] - d0) / span : (k - i0) / (i1 - i0);
+      pts[k].alt = a0 + (a1 - a0) * ratio;
+    }
+  }
+
+  return pts;
+}
+
+// Extrait les segments séparés d'une trace GPX (évite de relier des <trkseg> disjoints)
+function getSegmentsFromLayer(layer) {
+  const segments = [];
+  function walk(l) {
+    if (l instanceof L.Polyline) {
+      const pts = flattenLatLngs(l.getLatLngs()).map(pt => {
+        const raw = pt.alt ?? pt.ele ?? pt.meta?.ele;
+        const alt = (raw !== null && raw !== undefined && raw !== '') ? parseFloat(raw) : null;
+        const ll = L.latLng(pt.lat, pt.lng, (alt !== null && isFinite(alt)) ? alt : 0);
+        ll.alt = (alt !== null && isFinite(alt)) ? alt : null;
+        return ll;
+      });
+      if (pts.length >= 2) segments.push(sanitizeSegmentElevations(pts));
+    } else if (l.eachLayer) {
+      l.eachLayer(child => walk(child));
+    }
+  }
+  walk(layer);
+  return segments;
+}
+
+function resampleAndSmoothSegments(segments, stepMeters = 25) {
+  const fullProfile = [];
+  let globalOffsetDist = 0;
+
+  segments.forEach(latlngs => {
+    if (latlngs.length < 2) return;
+
+    const sampled = [];
+    let cum = 0;
+    let next = 0;
+
+    for (let i = 1; i < latlngs.length; i++) {
+      const p0 = latlngs[i - 1];
+      const p1 = latlngs[i];
+      const seg = p0.distanceTo(p1);
+      if (!isFinite(seg) || seg <= 0) continue;
+
+      while (cum + seg >= next) {
+        const r = (next - cum) / seg;
+        sampled.push({
+          lat: p0.lat + (p1.lat - p0.lat) * r,
+          lng: p0.lng + (p1.lng - p0.lng) * r,
+          alt: p0.alt + (p1.alt - p0.alt) * r,
+          dist: globalOffsetDist + next
+        });
+        next += stepMeters;
+      }
+      cum += seg;
+    }
+
+    // Ajouter le point final exact du segment s'il n'est pas déjà couvert
+    const lastPt = latlngs[latlngs.length - 1];
+    if (sampled.length === 0 || (cum - (next - stepMeters)) > 2) {
+      sampled.push({
+        lat: lastPt.lat,
+        lng: lastPt.lng,
+        alt: lastPt.alt,
+        dist: globalOffsetDist + cum
+      });
+    }
+
+    // Lissage Savitzky-Golay (fenêtre 5 points, ordre 2) par segment
+    const n = sampled.length;
+    for (let i = 0; i < n; i++) {
+      if (i < 2 || i > n - 3 || n < 5) {
+        fullProfile.push({ ...sampled[i] });
+      } else {
+        const alt = (-3 * sampled[i - 2].alt + 12 * sampled[i - 1].alt + 17 * sampled[i].alt + 12 * sampled[i + 1].alt - 3 * sampled[i + 2].alt) / 35;
+        fullProfile.push({ ...sampled[i], alt });
+      }
+    }
+
+    globalOffsetDist += cum;
+  });
+
+  return { profile: fullProfile, totalDistMeters: globalOffsetDist };
+}
+
+// Calcul du D+ et D- avec seuil d'hystérésis (filtre le bruit barométrique/GPS)
+function computeElevationGainLoss(profile, thresholdMeters = 2.0) {
+  if (!profile || profile.length < 2) return { gain: 0, loss: 0 };
+  let gain = 0;
+  let loss = 0;
+  let refAlt = profile[0].alt;
+
+  for (let i = 1; i < profile.length; i++) {
+    const diff = profile[i].alt - refAlt;
+    if (diff >= thresholdMeters) {
+      gain += diff;
+      refAlt = profile[i].alt;
+    } else if (diff <= -thresholdMeters) {
+      loss += Math.abs(diff);
+      refAlt = profile[i].alt;
+    }
+  }
+  return { gain: Math.round(gain), loss: Math.round(loss) };
+}
+
+// Calcul homogène de la pente sur une fenêtre glissante (~100m)
+function computeWindowSlope(data, idx, halfWindow = 2) {
+  if (!data || data.length < 2) return 0;
+  const i0 = Math.max(0, idx - halfWindow);
+  const i1 = Math.min(data.length - 1, idx + halfWindow);
+  const pStart = data[i0];
+  const pEnd = data[i1];
+  const dxMeters = (pEnd.x - pStart.x) * 1000;
+  if (!isFinite(dxMeters) || dxMeters < 1) return 0;
+  return ((pEnd.y - pStart.y) / dxMeters) * 100;
+}
+
+// Couleur selon la pente réelle (descente vs plat vs montée)
+function getSlopeColor(slopePct) {
+  if (slopePct < -6) return '#1d4ed8';      // descente forte (bleu foncé)
+  if (slopePct < -2) return '#38bdf8';      // descente modérée (bleu clair)
+  if (slopePct <= 2) return '#2ecc71';      // plat (vert)
+  if (slopePct <= 5) return '#f1c40f';      // montée douce (jaune)
+  if (slopePct <= 8) return '#e67e22';      // montée modérée (orange)
+  if (slopePct <= 10) return '#d35400';     // montée soutenue (orange foncé)
+  return '#c0392b';                         // forte montée (> 10%, rouge)
+}
+
+// Plugin pour colorer la courbe selon la pente
+const slopeColorPlugin = {
+  id: 'slopeColor',
+  beforeDatasetsDraw(chart) {
+    const ctx = chart.ctx;
+    const dataset = chart.data.datasets[0];
+    if (!dataset || !dataset.data || dataset.data.length < 2) return;
+
+    ctx.save();
+    ctx.lineWidth = dataset.borderWidth || 2;
+    ctx.lineCap = 'round';
+
+    for (let i = 1; i < dataset.data.length; i++) {
+      const p0 = dataset.data[i - 1];
+      const p1 = dataset.data[i];
+
+      const x0 = chart.scales.x.getPixelForValue(p0.x);
+      const y0 = chart.scales.y.getPixelForValue(p0.y);
+      const x1 = chart.scales.x.getPixelForValue(p1.x);
+      const y1 = chart.scales.y.getPixelForValue(p1.y);
+
+      const slopePct = computeWindowSlope(dataset.data, i, 2);
+      ctx.strokeStyle = getSlopeColor(slopePct);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+};
+
+function refreshElevationCharts() {
+    const activeLayers = gpxLayers.filter(l => {
+        const meta = gpxMeta.get(l);
+        return meta && meta.showElevation;
+    });
+
+    // Un seul GPX actif
+    if (activeLayers.length > 1) {
+        const prev = activeLayers[0];
+        activeLayers.splice(1);
+        gpxMeta.forEach((meta, layer) => {
+            if (layer !== prev) meta.showElevation = false;
+        });
+    }
+
+    const chartEl = document.getElementById('elevChart');
+    if (activeLayers.length === 0) {
+        if (elevChart) {
+            elevChart.destroy();
+            elevChart = null;
+        }
+        chartEl.style.display = 'none';
+        chartEl.width = 0;
+        chartEl.height = 0;
+        return;
+    }
+
+    chartEl.style.display = 'block';
+    resizeChartCanvas(chartEl);
+
+    const ctx = chartEl.getContext('2d');
+    ctx.clearRect(0, 0, chartEl.width, chartEl.height);
+
+    const layer = activeLayers[0];
+    const segments = getSegmentsFromLayer(layer);
+    if (segments.length === 0) return;
+
+    const { profile, totalDistMeters } = resampleAndSmoothSegments(segments, 25);
+    if (profile.length < 2) return;
+
+    const { gain: totalDplus, loss: totalDmoins } = computeElevationGainLoss(profile, 2.0);
+
+    const dataset = {
+      label: layer.get_name?.() || 'GPX Track',
+      data: profile.map(p => ({ x: +(p.dist / 1000).toFixed(3), y: p.alt })),
+      borderColor: 'rgba(0,0,0,0)',
+      borderWidth: 2,
+      backgroundColor: 'rgba(0,0,0,0)',
+      fill: false,
+      tension: 0.4,
+      pointRadius: 0,
+      _layerColor: layer.getLayers().find(l => l instanceof L.Polyline)?.options.color || '#007bff',
+      _layerRef: layer,
+      _totalDistMeters: totalDistMeters,
+      _totalDplus: totalDplus,
+      _totalDmoins: totalDmoins
+    };
+
+    if (elevChart) {
+        elevChart.destroy();
+        elevChart = null;
+    }
+
+    elevChart = new Chart(chartEl, {
+      type: 'line',
+      data: { datasets: [dataset] },
+      options: {
+        responsive: false,
+        maintainAspectRatio: false,
+        interaction: {
+          mode: 'nearest',
+          intersect: false
+        },
+        onHover: (event, activeElements) => {
+          if (activeElements.length > 0) {
+            const idx = activeElements[0].index;
+            const pt = profile[idx];
+            if (pt) updateHoverMarker(L.latLng(pt.lat, pt.lng));
+          } else {
+            hideHoverMarker();
+          }
+        },
+        scales: {
+          x: { type: 'linear', title: { display: true, text: 'Distance (km)' }, ticks: { maxTicksLimit: 15 } },
+          y: { title: { display: true, text: 'Altitude (m)' } }
+        },
+        plugins: {
+          legend: {
+            display: true,
+            labels: {
+              generateLabels: (chart) => {
+                const ds = chart.data.datasets[0];
+                const kmText = `${(ds._totalDistMeters / 1000).toFixed(1)} Km`;
+                const dPlusText = `+${ds._totalDplus.toLocaleString()} m D+`;
+                const dMoinsText = `-${ds._totalDmoins.toLocaleString()} m D-`;
+
+                return [
+                  {
+                    text: ds.label,
+                    fillStyle: ds._layerColor || '#000000',
+                    strokeStyle: ds._layerColor || '#000000',
+                    lineWidth: 2
+                  },
+                  {
+                    text: 'Pente (%) :',
+                    fillStyle: 'rgba(0,0,0,0)',
+                    strokeStyle: 'rgba(0,0,0,0)',
+                    lineWidth: 0
+                  },
+                  { text: '< -6 %',   fillStyle: '#1d4ed8' },
+                  { text: '-6 à -2 %', fillStyle: '#38bdf8' },
+                  { text: '-2 à 2 %', fillStyle: '#2ecc71' },
+                  { text: '2 – 5 %',  fillStyle: '#f1c40f' },
+                  { text: '5 – 8 %',  fillStyle: '#e67e22' },
+                  { text: '8 – 10 %', fillStyle: '#d35400' },
+                  { text: '> 10 %',   fillStyle: '#c0392b' },
+                  {
+                    text: `${kmText}  —  ${dPlusText} / ${dMoinsText}`,
+                    fillStyle: 'rgba(0,0,0,0)',
+                    strokeStyle: 'rgba(0,0,0,0)',
+                    lineWidth: 0
+                  }
+                ];
+              }
+            }
+          },
+          tooltip: {
+            enabled: true,
+            displayColors: false,
+            callbacks: {
+              title: () => '',
+              label: function(context) {
+                const idx = context.dataIndex;
+                const km = context.parsed.x.toFixed(2);
+                const ele = context.parsed.y.toFixed(0);
+                const slope = computeWindowSlope(context.dataset.data, idx, 2);
+                const sign = slope > 0.05 ? '+' : '';
+                const slopeTxt = isFinite(slope) ? `${sign}${slope.toFixed(1)} %` : '—';
+
+                return [
+                  `Km : ${km}`,
+                  `Altitude : ${ele} m`,
+                  `Pente : ${slopeTxt}`
+                ];
+              },
+              beforeLabel: () => ''
+            }
+          }
+        }
+      },
+      plugins: [hoverPointPlugin, slopeColorPlugin]
+    });
+}
+
+document.getElementById('elevChart').addEventListener('mouseleave', () => {
+  hideHoverMarker();
+});
+
+
+function resizeChartCanvas(canvas) {
+    // Largeur = largeur de l'écran moins 100px (50px de chaque côté)
+    const width = window.innerWidth - 20;
+    const height = 240; // hauteur fixe en px
+    canvas.width = width;
+    canvas.height = height;
+
+    // Ajuster le style pour correspondre à la taille du canvas
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+
+    console.log("Canvas réel après resize :", canvas.width, "x", canvas.height);
+}
+
+
+
+
+// --- Scale ---
+function updateScale(){
+  const scaleValue=document.getElementById("scaleValue");
+  const scaleDiv=document.getElementById("customScale");
+  const baseWidthPx=scaleDiv.clientWidth||120;
+  const p1=map.containerPointToLatLng([0,0]);
+  const p2=map.containerPointToLatLng([baseWidthPx,0]);
+  const metersForBaseWidth=p1.distanceTo(p2);
+  const niceValues=[1,2,5];
+  const pow=Math.pow(10,Math.floor(Math.log10(metersForBaseWidth)));
+  let best = niceValues.map(v=>v*pow).reduce((a,b)=> Math.abs(metersForBaseWidth-a)<Math.abs(metersForBaseWidth-b)?a:b);
+  const candidates=[]; for(let pExp=Math.floor(Math.log10(metersForBaseWidth))-1;pExp<=Math.floor(Math.log10(metersForBaseWidth))+1;pExp++){ const base=Math.pow(10,pExp); niceValues.forEach(v=>candidates.push(v*base)); }
+  const metersPerPixel=metersForBaseWidth/baseWidthPx;
+  let chosen=candidates.map(c=>({c,px:Math.round(c/metersPerPixel)})).filter(o=>o.px>=60&&o.px<=260);
+  if(chosen.length===0) chosen=candidates.map(c=>({c,px:Math.round(c/metersPerPixel)})).sort((a,b)=>Math.abs(a.px-120)-Math.abs(b.px-120));
+  const final=chosen[0]||{c:best,px:Math.round(best/metersPerPixel)};
+  scaleDiv.style.width=final.px+"px"; scaleValue.textContent=final.c>=1000?Math.round(final.c/1000)+" km":Math.round(final.c)+" m";
+}
+
+map.on("zoomend", ()=>{ updateScale(); refreshAllKmMarkers(); });
+map.on("moveend", ()=>{ updateScale(); });
+setTimeout(updateScale,400); window.addEventListener('resize',updateScale);
+window.addEventListener('resize', () => {
+    const chartEl = document.getElementById('elevChart');
+    if (chartEl && elevChart) {
+        resizeChartCanvas(chartEl);
+        elevChart.resize();
+        elevChart.update();
+    }
+});
+
+// --- Smart forwarding wheel/mousedown from panel ---
+function isOverInteractiveElement(evt){
+  const sel='input, textarea, button, select, label, .gpxItem, #gpxList, .composer-card, #composerHud, .menu-item, #basemapBtn, #basemapMenu, #placeSearchContainer';
+  const path=(evt.composedPath && evt.composedPath())||(evt.path)|| (function(){ const p=[]; let el=evt.target; while(el){ p.push(el); el=el.parentElement; } return p; })();
+  for(const el of path){ if(!el||el.nodeType!==1) continue; try{ if(el.matches && el.matches(sel)) return true; }catch(e){} } return false;
+}
+
+const gpxPanel=document.getElementById('gpxPanel');
+gpxPanel.addEventListener('wheel', e=>{ if(isOverInteractiveElement(e)) { e.stopPropagation(); return; } e.preventDefault(); if(map&&map.scrollWheelZoom&&typeof map.scrollWheelZoom._onWheel==='function') map.scrollWheelZoom._onWheel.call(map.scrollWheelZoom,e); },{passive:false});
+gpxPanel.addEventListener('mousedown', e=>{ if(isOverInteractiveElement(e)) { e.stopPropagation(); return; } if(map&&map.dragging&&map.dragging._draggable&&typeof map.dragging._draggable._onDown==='function') map.dragging._draggable._onDown.call(map.dragging._draggable,e); },{passive:false});
+
+// --- Place / City Search Box (Google Maps-style listbox, controlled by right settings checkbox) ---
+(function initPlaceSearch() {
+  const STORAGE_KEY = 'gpx_viewer_search_enabled';
+  const SEARCH_DEBOUNCE_MS = 650; // Délai volontairement modéré pour ne pas réagir trop vite pendant la frappe
+  const MIN_QUERY_LENGTH = 3;
+
+  const enableCheckbox = document.getElementById('enableSearchCheckbox');
+  const searchContainer = document.getElementById('placeSearchContainer');
+  const searchInput = document.getElementById('placeSearchInput');
+  const searchResults = document.getElementById('placeSearchResults');
+  const searchClear = document.getElementById('placeSearchClear');
+  const searchSpinner = document.getElementById('placeSearchSpinner');
+
+  let debounceTimer = null;
+  let activeAbortController = null;
+  let currentSuggestions = [];
+  let highlightedIndex = -1;
+  let searchMarker = null;
+
+  function applySearchVisibility(enabled) {
+    enableCheckbox.checked = enabled;
+    searchContainer.classList.toggle('visible', enabled);
+    searchContainer.setAttribute('aria-hidden', String(!enabled));
+    if (!enabled) {
+      closeResults();
+      if (searchMarker) {
+        map.removeLayer(searchMarker);
+        searchMarker = null;
+      }
+    }
+  }
+
+  // Initialisation depuis localStorage (activé par défaut)
+  const savedPref = localStorage.getItem(STORAGE_KEY);
+  const initialEnabled = savedPref === null ? true : savedPref === 'true';
+  applySearchVisibility(initialEnabled);
+
+  enableCheckbox.addEventListener('change', () => {
+    const enabled = enableCheckbox.checked;
+    localStorage.setItem(STORAGE_KEY, String(enabled));
+    applySearchVisibility(enabled);
+    if (enabled) {
+      setTimeout(() => searchInput.focus(), 50);
+    }
+  });
+
+  // Empêcher la propagation vers la carte (scroll / clic dans la listbox)
+  ['mousedown', 'click', 'dblclick', 'wheel', 'touchstart'].forEach(evtName => {
+    searchContainer.addEventListener(evtName, e => e.stopPropagation());
+  });
+
+  function closeResults() {
+    searchResults.classList.remove('open');
+    searchInput.setAttribute('aria-expanded', 'false');
+    highlightedIndex = -1;
+  }
+
+  function updateHighlight() {
+    const items = searchResults.querySelectorAll('.place-option');
+    items.forEach((el, idx) => {
+      const isActive = idx === highlightedIndex;
+      el.classList.toggle('active', isActive);
+      el.setAttribute('aria-selected', String(isActive));
+      if (isActive) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function formatPhotonItem(feature) {
+    const props = feature.properties || {};
+    const coords = feature.geometry?.coordinates || [0, 0];
+    const name = props.name || props.city || props.town || props.village || props.street || 'Lieu';
+    const parts = [];
+    if (props.postcode) parts.push(props.postcode);
+    const cityPart = props.city || props.town || props.village;
+    if (cityPart && cityPart !== name) parts.push(cityPart);
+    if (props.county && props.county !== cityPart) parts.push(props.county);
+    if (props.state && props.state !== props.county) parts.push(props.state);
+    if (props.country) parts.push(props.country);
+
+    return {
+      title: name,
+      subtitle: parts.join(', ') || props.osm_value || '',
+      lat: coords[1],
+      lon: coords[0],
+      extent: props.extent || null, // [minLon, maxLat, maxLon, minLat]
+      osmValue: props.osm_value || props.type || ''
+    };
+  }
+
+  function formatNominatimItem(item) {
+    const addr = item.address || {};
+    const title = item.name || (item.display_name ? item.display_name.split(',')[0].trim() : 'Lieu');
+    const parts = [];
+    if (addr.postcode) parts.push(addr.postcode);
+    const cityPart = addr.city || addr.town || addr.village || addr.municipality;
+    if (cityPart && cityPart !== title) parts.push(cityPart);
+    if (addr.county && addr.county !== cityPart) parts.push(addr.county);
+    if (addr.state) parts.push(addr.state);
+    if (addr.country) parts.push(addr.country);
+
+    let extent = null;
+    if (Array.isArray(item.boundingbox) && item.boundingbox.length === 4) {
+      const [minLat, maxLat, minLon, maxLon] = item.boundingbox.map(parseFloat);
+      extent = [minLon, maxLat, maxLon, minLat];
+    }
+
+    return {
+      title,
+      subtitle: parts.join(', ') || item.display_name || '',
+      lat: parseFloat(item.lat),
+      lon: parseFloat(item.lon),
+      extent,
+      osmValue: item.type || ''
+    };
+  }
+
+  function getZoomForPlaceType(osmValue) {
+    if (['country'].includes(osmValue)) return 6;
+    if (['state', 'region', 'province'].includes(osmValue)) return 8;
+    if (['county', 'district'].includes(osmValue)) return 10;
+    if (['city', 'municipality'].includes(osmValue)) return 12;
+    if (['town', 'village', 'suburb', 'hamlet'].includes(osmValue)) return 13;
+    return 15;
+  }
+
+  function selectPlace(place) {
+    if (!place || !isFinite(place.lat) || !isFinite(place.lon)) return;
+    searchInput.value = place.title;
+    searchClear.classList.add('visible');
+    closeResults();
+
+    if (place.extent && place.extent.length === 4) {
+      const [minLon, maxLat, maxLon, minLat] = place.extent;
+      const bounds = L.latLngBounds([minLat, minLon], [maxLat, maxLon]);
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15, animate: true });
+      } else {
+        map.setView([place.lat, place.lon], getZoomForPlaceType(place.osmValue));
+      }
+    } else {
+      map.flyTo([place.lat, place.lon], getZoomForPlaceType(place.osmValue), { duration: 0.7 });
+    }
+
+    if (searchMarker) map.removeLayer(searchMarker);
+    searchMarker = L.marker([place.lat, place.lon]).addTo(map);
+    const popupHtml = `
+      <div style="font-family:Arial,sans-serif;font-size:12px;min-width:160px;">
+        <div style="font-weight:bold;color:#0f172a;margin-bottom:2px;">${escapeHtml(place.title)}</div>
+        ${place.subtitle ? `<div style="color:#475569;font-size:11px;margin-bottom:6px;">${escapeHtml(place.subtitle)}</div>` : ''}
+        <button type="button" id="removeSearchPinBtn" style="font-size:11px;padding:3px 8px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:4px;cursor:pointer;color:#dc2626;">Retirer le repère</button>
+      </div>
+    `;
+    searchMarker.bindPopup(popupHtml).openPopup();
+    searchMarker.on('popupopen', () => {
+      const btn = document.getElementById('removeSearchPinBtn');
+      if (btn) {
+        btn.onclick = () => {
+          if (searchMarker) {
+            map.removeLayer(searchMarker);
+            searchMarker = null;
+          }
+        };
+      }
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderSuggestions(items, message) {
+    searchResults.innerHTML = '';
+    currentSuggestions = items || [];
+    highlightedIndex = -1;
+
+    if (message) {
+      const msgDiv = document.createElement('div');
+      msgDiv.className = 'place-search-status';
+      msgDiv.textContent = message;
+      searchResults.appendChild(msgDiv);
+      searchResults.classList.add('open');
+      searchInput.setAttribute('aria-expanded', 'true');
+      return;
+    }
+
+    if (currentSuggestions.length === 0) {
+      const emptyDiv = document.createElement('div');
+      emptyDiv.className = 'place-search-status';
+      emptyDiv.textContent = 'Aucun lieu trouvé.';
+      searchResults.appendChild(emptyDiv);
+      searchResults.classList.add('open');
+      searchInput.setAttribute('aria-expanded', 'true');
+      return;
+    }
+
+    currentSuggestions.forEach((place, idx) => {
+      const opt = document.createElement('div');
+      opt.className = 'place-option';
+      opt.setAttribute('role', 'option');
+      opt.setAttribute('aria-selected', 'false');
+      opt.innerHTML = `
+        <svg class="place-option-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+          <circle cx="12" cy="10" r="3"></circle>
+        </svg>
+        <div class="place-option-text">
+          <div class="place-option-title">${escapeHtml(place.title)}</div>
+          ${place.subtitle ? `<div class="place-option-sub">${escapeHtml(place.subtitle)}</div>` : ''}
+        </div>
+      `;
+      opt.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        selectPlace(place);
+      });
+      opt.addEventListener('mouseenter', () => {
+        highlightedIndex = idx;
+        updateHighlight();
+      });
+      searchResults.appendChild(opt);
+    });
+
+    searchResults.classList.add('open');
+    searchInput.setAttribute('aria-expanded', 'true');
+  }
+
+  async function performPlaceSearch(query) {
+    if (activeAbortController) {
+      activeAbortController.abort();
+    }
+    const controller = new AbortController();
+    activeAbortController = controller;
+    const signal = controller.signal;
+
+    searchSpinner.classList.add('active');
+    try {
+      const center = map.getCenter();
+      const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=7&lang=fr&lat=${center.lat.toFixed(4)}&lon=${center.lng.toFixed(4)}`;
+      let places = [];
+
+      try {
+        const res = await fetch(photonUrl, { signal });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.features)) {
+            places = data.features.map(formatPhotonItem);
+          }
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+      }
+
+      if (signal.aborted) return;
+
+      // Fallback sur Nominatim si Photon ne renvoie rien ou échoue
+      if (places.length === 0) {
+        const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=7&addressdetails=1&accept-language=fr`;
+        const resNom = await fetch(nomUrl, { signal });
+        if (resNom.ok) {
+          const nomData = await resNom.json();
+          if (Array.isArray(nomData)) {
+            places = nomData.map(formatNominatimItem);
+          }
+        }
+      }
+
+      if (signal.aborted || activeAbortController !== controller) return;
+
+      // Déduplication simple sur titre + sous-titre
+      const seen = new Set();
+      const uniquePlaces = places.filter(p => {
+        const key = `${p.title.toLowerCase()}|${p.subtitle.toLowerCase()}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      renderSuggestions(uniquePlaces);
+    } catch (err) {
+      if (err.name !== 'AbortError' && activeAbortController === controller) {
+        renderSuggestions([], 'Erreur lors de la recherche.');
+      }
+    } finally {
+      if (activeAbortController === controller) {
+        searchSpinner.classList.remove('active');
+      }
+    }
+  }
+
+  searchInput.addEventListener('input', () => {
+    const val = searchInput.value;
+    const trimmed = val.trim();
+    searchClear.classList.toggle('visible', val.length > 0);
+
+    if (debounceTimer) clearTimeout(debounceTimer);
+
+    if (trimmed.length < MIN_QUERY_LENGTH) {
+      if (activeAbortController) activeAbortController.abort();
+      searchSpinner.classList.remove('active');
+      closeResults();
+      return;
+    }
+
+    debounceTimer = setTimeout(() => {
+      performPlaceSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      if (!searchResults.classList.contains('open') || currentSuggestions.length === 0) return;
+      e.preventDefault();
+      highlightedIndex = (highlightedIndex + 1) % currentSuggestions.length;
+      updateHighlight();
+    } else if (e.key === 'ArrowUp') {
+      if (!searchResults.classList.contains('open') || currentSuggestions.length === 0) return;
+      e.preventDefault();
+      highlightedIndex = highlightedIndex <= 0 ? currentSuggestions.length - 1 : highlightedIndex - 1;
+      updateHighlight();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (searchResults.classList.contains('open') && currentSuggestions.length > 0) {
+        const targetIdx = highlightedIndex >= 0 ? highlightedIndex : 0;
+        selectPlace(currentSuggestions[targetIdx]);
+      } else {
+        const trimmed = searchInput.value.trim();
+        if (trimmed.length >= MIN_QUERY_LENGTH) {
+          if (debounceTimer) clearTimeout(debounceTimer);
+          performPlaceSearch(trimmed);
+        }
+      }
+    } else if (e.key === 'Escape') {
+      closeResults();
+    }
+  });
+
+  searchInput.addEventListener('focus', () => {
+    if (currentSuggestions.length > 0 && searchInput.value.trim().length >= MIN_QUERY_LENGTH) {
+      searchResults.classList.add('open');
+      searchInput.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  searchClear.addEventListener('click', () => {
+    searchInput.value = '';
+    searchClear.classList.remove('visible');
+    currentSuggestions = [];
+    if (debounceTimer) clearTimeout(debounceTimer);
+    if (activeAbortController) activeAbortController.abort();
+    searchSpinner.classList.remove('active');
+    closeResults();
+    if (searchMarker) {
+      map.removeLayer(searchMarker);
+      searchMarker = null;
+    }
+    searchInput.focus();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!searchContainer.contains(e.target)) {
+      closeResults();
+    }
+  });
+})();
+
+// --- POI OpenStreetMap (Hébergements complets + Culturel/Naturel avec liens Web/Wikipedia) ---
+(function initPoiExplorer() {
+  const MAX_RADIUS_KM = 20;
+  const NOMINATIM_ENDPOINT = 'https://nominatim.openstreetmap.org/search';
+  const NOMINATIM_PACE_MS = 1050;
+  const ENDPOINT_TIMEOUT_MS = 9000;
+  const poiTagCache = new Map();
+
+  const POI_CATEGORIES = [
+    {
+      id: 'hebergements',
+      label: 'Hébergements',
+      expanded: true,
+      subtypes: [
+        {
+          id: 'hotel',
+          label: 'Hôtels',
+          color: '#0284c7',
+          defaultChecked: true,
+          tags: [['tourism', 'hotel']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 17v-7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v7"/><path d="M2 13h20"/><path d="M6 13v-2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"/></svg>'
+        },
+        {
+          id: 'camp_site',
+          label: 'Campings',
+          color: '#16a34a',
+          defaultChecked: false,
+          tags: [['tourism', 'camp_site']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M12 4L4 20h16L12 4z"/><path d="M12 20v-6"/></svg>'
+        },
+        {
+          id: 'guest_house',
+          label: 'Gîtes / Chambres d’hôtes',
+          color: '#d97706',
+          defaultChecked: false,
+          tags: [['tourism', 'guest_house'], ['tourism', 'chalet']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-5h6v5"/></svg>'
+        },
+        {
+          id: 'hostel',
+          label: 'Auberges de jeunesse',
+          color: '#7c3aed',
+          defaultChecked: false,
+          tags: [['tourism', 'hostel']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+        },
+        {
+          id: 'apartment',
+          label: 'Appartements / Meublés',
+          color: '#0d9488',
+          defaultChecked: false,
+          tags: [['tourism', 'apartment']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1"/></svg>'
+        },
+        {
+          id: 'caravan_site',
+          label: 'Aires camping-car',
+          color: '#4f46e5',
+          defaultChecked: false,
+          tags: [['tourism', 'caravan_site']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="15" height="9" rx="2"/><path d="M17 11h3l2 3v2h-5"/><circle cx="7" cy="17" r="2"/><circle cx="19" cy="17" r="2"/></svg>'
+        }
+      ]
+    },
+    {
+      id: 'culturel',
+      label: 'Culturel',
+      expanded: false,
+      subtypes: [
+        {
+          id: 'castle_monument',
+          label: 'Châteaux & Monuments',
+          color: '#b45309',
+          defaultChecked: false,
+          tags: [['historic', 'castle'], ['historic', 'monument'], ['historic', 'memorial'], ['historic', 'ruins']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V9l3-2V4h2v2h2V4h2v2h2V4h2v3l3 2v12z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/></svg>'
+        },
+        {
+          id: 'museum',
+          label: 'Musées',
+          color: '#9333ea',
+          defaultChecked: false,
+          tags: [['tourism', 'museum']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18"/><path d="M5 10v8M9 10v8M15 10v8M19 10v8"/><path d="M3 20h18"/><path d="M12 3L3 8h18L12 3z"/></svg>'
+        },
+        {
+          id: 'attraction',
+          label: 'Patrimoine & Attractions',
+          color: '#db2777',
+          defaultChecked: false,
+          tags: [['tourism', 'attraction'], ['historic', 'archaeological_site']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+        },
+        {
+          id: 'place_of_worship',
+          label: 'Édifices religieux',
+          color: '#6366f1',
+          defaultChecked: false,
+          tags: [['amenity', 'place_of_worship']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v5M9.5 4.5h5"/><path d="M6 21V11l6-4 6 4v10z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/></svg>'
+        }
+      ]
+    },
+    {
+      id: 'naturel',
+      label: 'Naturel',
+      expanded: false,
+      subtypes: [
+        {
+          id: 'viewpoint',
+          label: 'Points de vue',
+          color: '#059669',
+          defaultChecked: false,
+          tags: [['tourism', 'viewpoint']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>'
+        },
+        {
+          id: 'peak_saddle',
+          label: 'Sommets & Cols',
+          color: '#475569',
+          defaultChecked: false,
+          tags: [['natural', 'peak'], ['natural', 'saddle']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-12 4 7 3-5 5 10H3z"/></svg>'
+        },
+        {
+          id: 'park_reserve',
+          label: 'Parcs & Réserves',
+          color: '#15803d',
+          defaultChecked: false,
+          tags: [['leisure', 'nature_reserve'], ['boundary', 'national_park']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l-6 8h4l-3 6h10l-3-6h4l-6-8z"/><path d="M12 17v4"/></svg>'
+        },
+        {
+          id: 'water_cave',
+          label: 'Cascades & Grottes',
+          color: '#0891b2',
+          defaultChecked: false,
+          tags: [['waterway', 'waterfall'], ['natural', 'cave_entrance']],
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>'
+        }
+      ]
+    }
+  ];
+
+  const enablePoiCheckbox = document.getElementById('enablePoiCheckbox');
+  const poiControls = document.getElementById('poiControls');
+  const poiRadiusRange = document.getElementById('poiRadiusRange');
+  const poiRadiusInput = document.getElementById('poiRadiusInput');
+  const poiCategoriesContainer = document.getElementById('poiCategoriesContainer');
+  const poiRefreshBtn = document.getElementById('poiRefreshBtn');
+  const poiAirbnbLink = document.getElementById('poiAirbnbLink');
+  const poiBookingLink = document.getElementById('poiBookingLink');
+  const poiBookingLabel = document.getElementById('poiBookingLabel');
+  const poiStatusText = document.getElementById('poiStatusText');
+  const poiFloatingBar = document.getElementById('poiFloatingBar');
+  const poiFloatingRefresh = document.getElementById('poiFloatingRefresh');
+  const poiFloatingAirbnb = document.getElementById('poiFloatingAirbnb');
+  const poiFloatingBooking = document.getElementById('poiFloatingBooking');
+  const poiFloatingLabel = document.getElementById('poiFloatingLabel');
+
+  const sidePanelEl = document.getElementById('sidePanel');
+  ['wheel', 'mousedown', 'dblclick', 'touchstart'].forEach(evtName => {
+    sidePanelEl.addEventListener(evtName, e => e.stopPropagation());
+    poiFloatingBar.addEventListener(evtName, e => e.stopPropagation());
+  });
+  poiFloatingBar.addEventListener('click', e => e.stopPropagation());
+
+  const subtypeState = new Map();
+  POI_CATEGORIES.forEach(cat => {
+    cat.subtypes.forEach(sub => subtypeState.set(sub.id, sub.defaultChecked));
+  });
+
+  let poiCircle = null;
+  const poiMarkersLayer = L.layerGroup().addTo(map);
+  let activeAbortController = null;
+  let lastQueryCenter = null;
+  let isFetchingPois = false;
+  let lastPoiCityHint = '';
+  const bookingPlaceCache = new Map();
+  let bookingReverseTimer = null;
+  let bookingReverseController = null;
+
+  function clampRadius(val) {
+    const n = parseInt(val, 10);
+    if (!isFinite(n)) return 5;
+    return Math.max(1, Math.min(MAX_RADIUS_KM, n));
+  }
+
+  function getRadiusKm() {
+    return clampRadius(poiRadiusInput.value);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatDistance(meters) {
+    if (!isFinite(meters)) return '';
+    return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
+  }
+
+  function buildWikipediaUrl(wikiTag) {
+    if (!wikiTag) return null;
+    const raw = String(wikiTag).trim();
+    if (/^https?:\/\//i.test(raw)) return raw;
+    let lang = 'fr';
+    let target = raw;
+    const colonIdx = raw.indexOf(':');
+    if (colonIdx > 0 && colonIdx <= 6) {
+      lang = raw.slice(0, colonIdx).toLowerCase();
+      target = raw.slice(colonIdx + 1).trim();
+    }
+    const hashIdx = target.indexOf('#');
+    if (hashIdx >= 0) {
+      const page = target.slice(0, hashIdx).trim().replace(/\s+/g, '_');
+      const anchor = target.slice(hashIdx + 1).trim().replace(/\s+/g, '_');
+      return `https://${encodeURIComponent(lang)}.wikipedia.org/wiki/${encodeURIComponent(page)}#${encodeURIComponent(anchor)}`;
+    }
+    return `https://${encodeURIComponent(lang)}.wikipedia.org/wiki/${encodeURIComponent(target.replace(/\s+/g, '_'))}`;
+  }
+
+  function normalizeWebsiteUrl(url) {
+    if (!url) return null;
+    const trimmed = String(url).trim();
+    if (!trimmed) return null;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `https://${trimmed}`;
+  }
+
+  function syncCategoryCheckboxes() {
+    POI_CATEGORIES.forEach(cat => {
+      const catBox = poiCategoriesContainer.querySelector(`[data-cat-id="${cat.id}"]`);
+      if (!catBox) return;
+      const catChk = catBox.querySelector('.poi-cat-chk');
+      const countEl = catBox.querySelector('.poi-cat-count');
+      const checkedCount = cat.subtypes.filter(s => subtypeState.get(s.id)).length;
+      catChk.checked = checkedCount === cat.subtypes.length;
+      catChk.indeterminate = checkedCount > 0 && checkedCount < cat.subtypes.length;
+      countEl.textContent = `${checkedCount}/${cat.subtypes.length}`;
+    });
+  }
+
+  function renderCategoryTree() {
+    poiCategoriesContainer.innerHTML = '';
+    POI_CATEGORIES.forEach(cat => {
+      const box = document.createElement('div');
+      box.className = `poi-cat-box${cat.expanded ? ' expanded' : ''}`;
+      box.dataset.catId = cat.id;
+
+      const header = document.createElement('div');
+      header.className = 'poi-cat-header';
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'poi-cat-toggle';
+      toggleBtn.textContent = cat.expanded ? '▾' : '▸';
+      toggleBtn.title = 'Déplier / replier';
+
+      const catChk = document.createElement('input');
+      catChk.type = 'checkbox';
+      catChk.className = 'poi-cat-chk';
+
+      const catLabel = document.createElement('span');
+      catLabel.className = 'poi-cat-label';
+      catLabel.textContent = cat.label;
+
+      const countSpan = document.createElement('span');
+      countSpan.className = 'poi-cat-count';
+
+      const toggleExpand = () => {
+        cat.expanded = !cat.expanded;
+        box.classList.toggle('expanded', cat.expanded);
+        toggleBtn.textContent = cat.expanded ? '▾' : '▸';
+      };
+
+      toggleBtn.addEventListener('click', toggleExpand);
+      catLabel.addEventListener('click', toggleExpand);
+
+      catChk.addEventListener('change', () => {
+        const target = catChk.checked;
+        cat.subtypes.forEach(sub => {
+          subtypeState.set(sub.id, target);
+          const subChk = box.querySelector(`input[data-sub-id="${sub.id}"]`);
+          if (subChk) subChk.checked = target;
+        });
+        syncCategoryCheckboxes();
+      });
+
+      header.appendChild(toggleBtn);
+      header.appendChild(catChk);
+      header.appendChild(catLabel);
+      header.appendChild(countSpan);
+
+      const sublist = document.createElement('div');
+      sublist.className = 'poi-sublist';
+
+      cat.subtypes.forEach(sub => {
+        const row = document.createElement('label');
+        row.className = 'poi-sub-item';
+
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.dataset.subId = sub.id;
+        chk.checked = !!subtypeState.get(sub.id);
+        chk.addEventListener('change', () => {
+          subtypeState.set(sub.id, chk.checked);
+          syncCategoryCheckboxes();
+        });
+
+        const dot = document.createElement('span');
+        dot.className = 'poi-sub-dot';
+        dot.style.background = sub.color;
+        dot.innerHTML = sub.svg;
+
+        const txt = document.createElement('span');
+        txt.textContent = sub.label;
+
+        row.appendChild(chk);
+        row.appendChild(dot);
+        row.appendChild(txt);
+        sublist.appendChild(row);
+      });
+
+      box.appendChild(header);
+      box.appendChild(sublist);
+      poiCategoriesContainer.appendChild(box);
+    });
+    syncCategoryCheckboxes();
+  }
+
+  function updateCircleOnMap() {
+    if (!enablePoiCheckbox.checked) {
+      if (poiCircle) {
+        map.removeLayer(poiCircle);
+        poiCircle = null;
+      }
+      return;
+    }
+    const center = map.getCenter();
+    const radiusMeters = getRadiusKm() * 1000;
+    if (!poiCircle) {
+      poiCircle = L.circle(center, {
+        radius: radiusMeters,
+        color: '#0284c7',
+        weight: 2,
+        dashArray: '6 5',
+        fillColor: '#0284c7',
+        fillOpacity: 0.06,
+        interactive: false
+      }).addTo(map);
+    } else {
+      poiCircle.setLatLng(center);
+      poiCircle.setRadius(radiusMeters);
+    }
+  }
+
+  function matchPoiSubtype(tags) {
+    if (!tags) return null;
+    for (const cat of POI_CATEGORIES) {
+      for (const sub of cat.subtypes) {
+        if (!subtypeState.get(sub.id)) continue;
+        for (const [k, v] of sub.tags) {
+          if (tags[k] === v) {
+            return { category: cat, subtype: sub };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function buildAccommodationPopup(el, match, distanceMeters) {
+    const tags = el.tags || {};
+    const name = tags.name || match.subtype.label;
+    const stars = tags.stars ? ` • ${'★'.repeat(Math.min(5, parseInt(tags.stars, 10) || 0))}` : '';
+    const addrParts = [
+      [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' '),
+      [tags['addr:postcode'], tags['addr:city']].filter(Boolean).join(' ')
+    ].filter(Boolean);
+    const address = addrParts.join(', ');
+    const phone = tags.phone || tags['contact:phone'];
+    const website = normalizeWebsiteUrl(tags.website || tags['contact:website'] || tags.url || tags['brand:website'] || tags['operator:website']);
+    const email = tags.email || tags['contact:email'];
+    const hours = tags.opening_hours;
+    const operator = tags.operator;
+    const description = tags.description;
+
+    const extras = [];
+    if (tags.bicycle === 'yes' || tags.bicycle === 'designated') extras.push('Accueil vélo');
+    if (tags.internet_access === 'wlan' || tags.internet_access === 'yes') extras.push('Wi-Fi');
+    if (tags.wheelchair === 'yes') extras.push('Accès PMR');
+    if (tags.rooms) extras.push(`${tags.rooms} ch.`);
+    else if (tags.beds) extras.push(`${tags.beds} lits`);
+    if (tags.capacity && !tags.rooms && !tags.beds) extras.push(`Capacité: ${tags.capacity}`);
+    if (tags.fee === 'no') extras.push('Gratuit');
+
+    const osmUrl = `https://www.openstreetmap.org/${el.type}/${el.id}`;
+    const searchQuery = [tags.name, tags['addr:city'], operator].filter(Boolean).join(' ');
+    const webSearchUrl = searchQuery ? `https://www.google.com/search?q=${encodeURIComponent(searchQuery)}` : null;
+    const bookingQuery = [tags.name, tags['addr:city']].filter(Boolean).join(' ') || searchQuery;
+    const bookingPoiUrl = bookingQuery ? `https://www.booking.com/${getBookingSearchPath()}?ss=${encodeURIComponent(bookingQuery)}&selected_currency=EUR` : null;
+
+    let html = `<div style="font-family:Arial,sans-serif;font-size:12px;min-width:200px;max-width:270px;line-height:1.45;">`;
+    html += `<div style="display:inline-block;padding:2px 7px;border-radius:4px;background:${match.subtype.color};color:#fff;font-size:10.5px;font-weight:700;margin-bottom:4px;">${escapeHtml(match.subtype.label)}${stars}</div>`;
+    html += `<div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:2px;">${escapeHtml(name)}</div>`;
+    html += `<div style="font-size:11px;color:#64748b;margin-bottom:6px;">À ${escapeHtml(formatDistance(distanceMeters))} du centre</div>`;
+
+    if (operator) html += `<div style="margin-bottom:3px;color:#334155;">🏢 ${escapeHtml(operator)}</div>`;
+    if (address) html += `<div style="margin-bottom:3px;">📍 ${escapeHtml(address)}</div>`;
+    if (phone) html += `<div style="margin-bottom:3px;">📞 <a href="tel:${escapeHtml(phone)}" style="color:#0284c7;text-decoration:none;">${escapeHtml(phone)}</a></div>`;
+    if (email) html += `<div style="margin-bottom:3px;">✉️ <a href="mailto:${escapeHtml(email)}" style="color:#0284c7;text-decoration:none;">${escapeHtml(email)}</a></div>`;
+    if (hours) html += `<div style="margin-bottom:3px;">🕒 ${escapeHtml(hours)}</div>`;
+    if (description) html += `<div style="margin-bottom:3px;font-size:11px;color:#334155;">📝 ${escapeHtml(description)}</div>`;
+    if (extras.length) html += `<div style="margin-top:4px;margin-bottom:4px;font-size:11px;color:#334155;">ℹ️ ${escapeHtml(extras.join(' • '))}</div>`;
+
+    html += `<div style="margin-top:6px;display:flex;gap:10px;flex-wrap:wrap;">`;
+    if (website) {
+      html += `<a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:none;">🌐 Site web</a>`;
+    } else if (webSearchUrl) {
+      html += `<a href="${escapeHtml(webSearchUrl)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:none;" title="Site web non renseigné dans OSM">🔎 Rechercher le site</a>`;
+    }
+    if (bookingPoiUrl) {
+      html += `<a href="${escapeHtml(bookingPoiUrl)}" target="_blank" rel="noopener noreferrer" style="color:#003580;font-weight:600;text-decoration:none;">🏨 Booking</a>`;
+    }
+    html += `<a href="${escapeHtml(osmUrl)}" target="_blank" rel="noopener noreferrer" style="color:#475569;text-decoration:none;">🗺️ Fiche OSM</a>`;
+    html += `</div></div>`;
+    return html;
+  }
+
+  function buildOtherPoiPopup(el, match, distanceMeters) {
+    const tags = el.tags || {};
+    const name = tags.name || match.subtype.label;
+    const website = normalizeWebsiteUrl(tags.website || tags['contact:website'] || tags.url || tags['brand:website'] || tags['operator:website']);
+    const wikipediaUrl = buildWikipediaUrl(tags.wikipedia);
+    const wikidataUrl = !wikipediaUrl && tags.wikidata ? `https://www.wikidata.org/wiki/${encodeURIComponent(tags.wikidata)}` : null;
+    const osmUrl = `https://www.openstreetmap.org/${el.type}/${el.id}`;
+
+    let html = `<div style="font-family:Arial,sans-serif;font-size:12px;min-width:180px;max-width:250px;line-height:1.45;">`;
+    html += `<div style="display:inline-block;padding:2px 7px;border-radius:4px;background:${match.subtype.color};color:#fff;font-size:10.5px;font-weight:700;margin-bottom:4px;">${escapeHtml(match.subtype.label)}</div>`;
+    html += `<div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:2px;">${escapeHtml(name)}</div>`;
+    html += `<div style="font-size:11px;color:#64748b;margin-bottom:6px;">À ${escapeHtml(formatDistance(distanceMeters))} du centre</div>`;
+
+    html += `<div style="display:flex;flex-direction:column;gap:4px;">`;
+    if (website) {
+      html += `<a href="${escapeHtml(website)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:none;">🌐 Page internet</a>`;
+    }
+    if (wikipediaUrl) {
+      html += `<a href="${escapeHtml(wikipediaUrl)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:none;">📖 Article Wikipédia</a>`;
+    } else if (wikidataUrl) {
+      html += `<a href="${escapeHtml(wikidataUrl)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:none;">📖 Fiche Wikidata</a>`;
+    }
+    html += `<a href="${escapeHtml(osmUrl)}" target="_blank" rel="noopener noreferrer" style="color:#64748b;font-size:11px;text-decoration:none;">🗺️ Voir sur OpenStreetMap</a>`;
+    html += `</div></div>`;
+    return html;
+  }
+
+  function setLoadingState(isLoading) {
+    poiRefreshBtn.disabled = isLoading;
+    poiFloatingRefresh.classList.toggle('loading', isLoading);
+    poiFloatingLabel.textContent = isLoading ? 'Chargement...' : 'Actualiser POI';
+  }
+
+  function renderPoiElements(elements, center, radiusMeters, statusPrefix) {
+    poiMarkersLayer.clearLayers();
+    const seenIds = new Set();
+    let count = 0;
+    let closestCityDist = Infinity;
+    let closestCityName = '';
+
+    elements.forEach(el => {
+      const key = `${el.type}/${el.id}`;
+      if (seenIds.has(key)) return;
+      seenIds.add(key);
+
+      const elLat = el.lat ?? el.center?.lat;
+      const elLon = el.lon ?? el.center?.lon;
+      if (!isFinite(elLat) || !isFinite(elLon)) return;
+
+      const match = matchPoiSubtype(el.tags);
+      if (!match) return;
+
+      const ptLatLng = L.latLng(elLat, elLon);
+      const distMeters = center.distanceTo(ptLatLng);
+      if (distMeters > radiusMeters) return;
+
+      if (el.tags && el.tags['addr:city'] && distMeters < closestCityDist) {
+        closestCityDist = distMeters;
+        closestCityName = el.tags['addr:city'];
+      }
+
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="poi-map-marker" style="background:${match.subtype.color};">${match.subtype.svg}</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        popupAnchor: [0, -14]
+      });
+
+      const popupHtml = match.category.id === 'hebergements'
+        ? buildAccommodationPopup(el, match, distMeters)
+        : buildOtherPoiPopup(el, match, distMeters);
+
+      L.marker(ptLatLng, { icon })
+        .bindPopup(popupHtml)
+        .addTo(poiMarkersLayer);
+      count++;
+    });
+
+    if (closestCityName) {
+      lastPoiCityHint = closestCityName;
+      updateBookingLinks();
+    }
+
+    poiStatusText.classList.remove('error');
+    if (statusPrefix) {
+      poiStatusText.textContent = `${statusPrefix} (${count} POI)…`;
+    } else {
+      poiStatusText.textContent = `${count} POI affiché${count > 1 ? 's' : ''} dans un rayon de ${getRadiusKm()} km.`;
+    }
+  }
+
+  function normalizeNominatimElement(item, tagKey, tagVal) {
+    const tags = Object.assign({}, item.extratags || {});
+    tags[tagKey] = tagVal;
+    if (item.name && !tags.name) tags.name = item.name;
+    const addr = item.address || {};
+    if (addr.house_number && !tags['addr:housenumber']) tags['addr:housenumber'] = addr.house_number;
+    if (addr.road && !tags['addr:street']) tags['addr:street'] = addr.road;
+    if (addr.postcode && !tags['addr:postcode']) tags['addr:postcode'] = addr.postcode;
+    const cityVal = addr.city || addr.town || addr.village || addr.municipality;
+    if (cityVal && !tags['addr:city']) tags['addr:city'] = cityVal;
+
+    return {
+      type: item.osm_type || 'node',
+      id: item.osm_id || item.place_id,
+      lat: parseFloat(item.lat),
+      lon: parseFloat(item.lon),
+      tags
+    };
+  }
+
+  function sleepWithSignal(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      const id = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      function onAbort() {
+        clearTimeout(id);
+        reject(new DOMException('Aborted', 'AbortError'));
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+
+  async function queryNominatimTag(tagKey, tagVal, viewbox, parentSignal) {
+    const url = `${NOMINATIM_ENDPOINT}?format=jsonv2&q=${encodeURIComponent(`[${tagKey}=${tagVal}]`)}&viewbox=${encodeURIComponent(viewbox)}&bounded=1&limit=50&addressdetails=1&extratags=1&accept-language=fr`;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const localController = new AbortController();
+      const onParentAbort = () => localController.abort();
+      parentSignal.addEventListener('abort', onParentAbort, { once: true });
+      const timer = setTimeout(() => localController.abort(), ENDPOINT_TIMEOUT_MS);
+
+      try {
+        const res = await fetch(url, { signal: localController.signal });
+        if ((res.status === 429 || res.status === 629) && attempt === 0) {
+          clearTimeout(timer);
+          parentSignal.removeEventListener('abort', onParentAbort);
+          await sleepWithSignal(1300, parentSignal);
+          continue;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error('Réponse Nominatim invalide');
+        return data.map(item => normalizeNominatimElement(item, tagKey, tagVal));
+      } finally {
+        clearTimeout(timer);
+        parentSignal.removeEventListener('abort', onParentAbort);
+      }
+    }
+    return [];
+  }
+
+  async function fetchPois() {
+    if (!enablePoiCheckbox.checked) return;
+
+    const selectedSubtypes = [];
+    POI_CATEGORIES.forEach(cat => {
+      cat.subtypes.forEach(sub => {
+        if (subtypeState.get(sub.id)) selectedSubtypes.push(sub);
+      });
+    });
+
+    poiMarkersLayer.clearLayers();
+    if (selectedSubtypes.length === 0) {
+      poiStatusText.classList.remove('error');
+      poiStatusText.textContent = 'Sélectionnez au moins un type de POI.';
+      return;
+    }
+
+    if (activeAbortController) activeAbortController.abort();
+    const controller = new AbortController();
+    activeAbortController = controller;
+
+    const center = map.getCenter();
+    const radiusKm = getRadiusKm();
+    const radiusMeters = radiusKm * 1000;
+
+    const latDelta = radiusKm / 111.32;
+    const lonDelta = radiusKm / (111.32 * Math.max(0.1, Math.cos(center.lat * Math.PI / 180)));
+    const lonMin = (center.lng - lonDelta).toFixed(5);
+    const latMin = (center.lat - latDelta).toFixed(5);
+    const lonMax = (center.lng + lonDelta).toFixed(5);
+    const latMax = (center.lat + latDelta).toFixed(5);
+    // Format Nominatim viewbox: x1,y1,x2,y2 (lonMin,latMax,lonMax,latMin)
+    const viewbox = `${lonMin},${latMax},${lonMax},${latMin}`;
+    const cacheBoxKey = `${center.lat.toFixed(3)}|${center.lng.toFixed(3)}|${radiusKm}`;
+
+    const tagPairs = [];
+    selectedSubtypes.forEach(sub => {
+      sub.tags.forEach(([k, v]) => tagPairs.push([k, v]));
+    });
+
+    setLoadingState(true);
+    isFetchingPois = true;
+    poiStatusText.classList.remove('error');
+    poiStatusText.textContent = 'Recherche des POI OpenStreetMap...';
+    poiFloatingRefresh.classList.remove('stale');
+
+    const collected = [];
+    let networkRequestsMade = 0;
+    let errorsCount = 0;
+
+    try {
+      for (let i = 0; i < tagPairs.length; i++) {
+        if (controller.signal.aborted) return;
+        const [k, v] = tagPairs[i];
+        const tagKey = `${cacheBoxKey}|${k}=${v}`;
+        const cached = poiTagCache.get(tagKey);
+
+        if (cached && (Date.now() - cached.ts) < 180000) {
+          collected.push(...cached.elements);
+        } else {
+          if (networkRequestsMade > 0) {
+            await sleepWithSignal(NOMINATIM_PACE_MS, controller.signal);
+          }
+          networkRequestsMade++;
+          try {
+            const items = await queryNominatimTag(k, v, viewbox, controller.signal);
+            poiTagCache.set(tagKey, { ts: Date.now(), elements: items });
+            collected.push(...items);
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            errorsCount++;
+          }
+        }
+
+        if (controller.signal.aborted || activeAbortController !== controller) return;
+        const isLast = i === tagPairs.length - 1;
+        const progress = isLast ? null : `Chargement ${i + 1}/${tagPairs.length}`;
+        renderPoiElements(collected, center, radiusMeters, progress);
+      }
+
+      lastQueryCenter = center;
+      if (errorsCount === tagPairs.length && collected.length === 0) {
+        poiStatusText.classList.add('error');
+        poiStatusText.textContent = 'Service Nominatim momentanément indisponible. Réessayez.';
+      } else {
+        renderPoiElements(collected, center, radiusMeters, null);
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError' && activeAbortController === controller) {
+        poiStatusText.classList.add('error');
+        poiStatusText.textContent = 'Erreur de chargement des POI. Réessayez.';
+      }
+    } finally {
+      if (activeAbortController === controller) {
+        isFetchingPois = false;
+        setLoadingState(false);
+        scheduleBookingPlaceLookup();
+      }
+    }
+  }
+
+  function getEuropeanAirbnbHost() {
+    const lang = (navigator.language || 'fr').toLowerCase();
+    if (lang === 'fr-be' || lang === 'de-be') return 'fr.airbnb.be';
+    if (lang.endsWith('-ch')) return 'www.airbnb.ch';
+    if (lang.startsWith('fr')) return 'www.airbnb.fr';
+    if (lang.startsWith('nl')) return 'www.airbnb.nl';
+    if (lang.startsWith('de')) return 'www.airbnb.de';
+    if (lang.startsWith('es')) return 'www.airbnb.es';
+    if (lang.startsWith('it')) return 'www.airbnb.it';
+    return 'www.airbnb.com';
+  }
+
+  function buildAirbnbSearchUrl() {
+    const center = map.getCenter();
+    const radiusKm = getRadiusKm();
+    const latDelta = radiusKm / 111.32;
+    const lonDelta = radiusKm / (111.32 * Math.max(0.1, Math.cos(center.lat * Math.PI / 180)));
+    const neLat = (center.lat + latDelta).toFixed(5);
+    const neLng = (center.lng + lonDelta).toFixed(5);
+    const swLat = (center.lat - latDelta).toFixed(5);
+    const swLng = (center.lng - lonDelta).toFixed(5);
+    const zoomLevel = Math.max(9, Math.min(16, Math.round(14 - Math.log2(Math.max(1, radiusKm)))));
+    const host = getEuropeanAirbnbHost();
+    return `https://${host}/s/homes?refinement_paths%5B%5D=%2Fhomes&search_mode=flex_destinations_search&search_by_map=true&ne_lat=${neLat}&ne_lng=${neLng}&sw_lat=${swLat}&sw_lng=${swLng}&zoom_level=${zoomLevel}&currency=EUR`;
+  }
+
+  function updateAirbnbLinks() {
+    const url = buildAirbnbSearchUrl();
+    if (poiAirbnbLink) poiAirbnbLink.href = url;
+    if (poiFloatingAirbnb) poiFloatingAirbnb.href = url;
+  }
+
+  function getBookingSearchPath() {
+    const lang = (navigator.language || 'fr').toLowerCase();
+    if (lang.startsWith('fr')) return 'searchresults.fr.html';
+    if (lang.startsWith('nl')) return 'searchresults.nl.html';
+    if (lang.startsWith('de')) return 'searchresults.de.html';
+    if (lang.startsWith('es')) return 'searchresults.es.html';
+    if (lang.startsWith('it')) return 'searchresults.it.html';
+    if (lang === 'en-gb') return 'searchresults.en-gb.html';
+    return 'searchresults.html';
+  }
+
+  function getBookingCacheKey(center) {
+    return `${center.lat.toFixed(2)}|${center.lng.toFixed(2)}`;
+  }
+
+  function getCachedBookingPlace(center) {
+    const entry = bookingPlaceCache.get(getBookingCacheKey(center));
+    if (entry && (Date.now() - entry.ts) < 600000) return entry.label;
+    return '';
+  }
+
+  function buildBookingSearchUrl(explicitPlace) {
+    const center = map.getCenter();
+    const placeLabel = explicitPlace || getCachedBookingPlace(center) || lastPoiCityHint || `${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}`;
+    return {
+      placeLabel,
+      isResolved: Boolean(explicitPlace || getCachedBookingPlace(center) || lastPoiCityHint),
+      url: `https://www.booking.com/${getBookingSearchPath()}?ss=${encodeURIComponent(placeLabel)}&selected_currency=EUR`
+    };
+  }
+
+  function updateBookingLinks(explicitPlace) {
+    const { placeLabel, isResolved, url } = buildBookingSearchUrl(explicitPlace);
+    const title = isResolved
+      ? `Ouvrir Booking pour ${placeLabel}`
+      : 'Ouvrir Booking sur la zone au centre du cercle';
+    if (poiBookingLink) {
+      poiBookingLink.href = url;
+      poiBookingLink.title = title;
+    }
+    if (poiBookingLabel) {
+      poiBookingLabel.textContent = isResolved ? `Voir sur Booking (${placeLabel.split(',')[0]})` : 'Voir sur Booking';
+    }
+    if (poiFloatingBooking) {
+      poiFloatingBooking.href = url;
+      poiFloatingBooking.title = title;
+    }
+  }
+
+  function scheduleBookingPlaceLookup() {
+    if (!enablePoiCheckbox.checked) return;
+    const center = map.getCenter();
+    const cached = getCachedBookingPlace(center);
+    if (cached) {
+      updateBookingLinks(cached);
+      return;
+    }
+    if (bookingReverseTimer) clearTimeout(bookingReverseTimer);
+    bookingReverseTimer = setTimeout(async () => {
+      if (!enablePoiCheckbox.checked || isFetchingPois) return;
+      const curCenter = map.getCenter();
+      const cacheKey = getBookingCacheKey(curCenter);
+      if (getCachedBookingPlace(curCenter)) {
+        updateBookingLinks(getCachedBookingPlace(curCenter));
+        return;
+      }
+      if (bookingReverseController) bookingReverseController.abort();
+      const controller = new AbortController();
+      bookingReverseController = controller;
+      try {
+        const revUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${curCenter.lat.toFixed(5)}&lon=${curCenter.lng.toFixed(5)}&zoom=12&addressdetails=1&accept-language=fr`;
+        const res = await fetch(revUrl, { signal: controller.signal });
+        if (!res.ok) return;
+        const data = await res.json();
+        const addr = data.address || {};
+        const locality = addr.city || addr.town || addr.village || addr.municipality || addr.county || data.name || '';
+        const label = [locality, addr.country].filter(Boolean).join(', ');
+        if (label) {
+          bookingPlaceCache.set(cacheKey, { ts: Date.now(), label });
+          updateBookingLinks(label);
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') { /* silent fallback */ }
+      }
+    }, 1150);
+  }
+
+  function applyPoiEnabled(enabled) {
+    poiControls.classList.toggle('visible', enabled);
+    poiFloatingBar.classList.toggle('visible', enabled);
+    updateCircleOnMap();
+    updateAirbnbLinks();
+    updateBookingLinks();
+    if (enabled) {
+      fetchPois();
+    } else {
+      if (activeAbortController) activeAbortController.abort();
+      if (bookingReverseTimer) clearTimeout(bookingReverseTimer);
+      if (bookingReverseController) bookingReverseController.abort();
+      isFetchingPois = false;
+      poiMarkersLayer.clearLayers();
+      poiStatusText.textContent = '';
+      poiFloatingRefresh.classList.remove('stale');
+      lastQueryCenter = null;
+      setLoadingState(false);
+    }
+  }
+
+  renderCategoryTree();
+  updateAirbnbLinks();
+  updateBookingLinks();
+
+  enablePoiCheckbox.addEventListener('change', () => {
+    applyPoiEnabled(enablePoiCheckbox.checked);
+  });
+
+  function syncRadius(val) {
+    const r = clampRadius(val);
+    poiRadiusRange.value = r;
+    poiRadiusInput.value = r;
+    updateCircleOnMap();
+    updateAirbnbLinks();
+    updateBookingLinks();
+    if (enablePoiCheckbox.checked) {
+      poiFloatingRefresh.classList.add('stale');
+    }
+  }
+
+  poiRadiusRange.addEventListener('input', () => syncRadius(poiRadiusRange.value));
+  poiRadiusInput.addEventListener('change', () => syncRadius(poiRadiusInput.value));
+
+  poiRefreshBtn.addEventListener('click', fetchPois);
+  poiFloatingRefresh.addEventListener('click', fetchPois);
+
+  map.on('move', () => {
+    if (enablePoiCheckbox.checked) {
+      updateCircleOnMap();
+      updateAirbnbLinks();
+      updateBookingLinks();
+    }
+  });
+
+  map.on('moveend', () => {
+    if (!enablePoiCheckbox.checked) return;
+    updateCircleOnMap();
+    updateAirbnbLinks();
+    updateBookingLinks();
+    scheduleBookingPlaceLookup();
+    if (lastQueryCenter && map.getCenter().distanceTo(lastQueryCenter) > 250) {
+      poiFloatingRefresh.classList.add('stale');
+      poiFloatingLabel.textContent = 'Actualiser POI';
+      poiStatusText.classList.remove('error');
+      poiStatusText.textContent = 'Carte déplacée : cliquez sur Actualiser.';
+    }
+  });
+})();
+
+// --- GPX Track Composer (Départ A -> Arrivée B sur traces affichées + liaisons BRouter) ---
+(function initGpxComposer() {
+  const SNAP_THRESHOLD_PX = 28;
+  const GAP_THRESHOLD_METERS = 35;
+  const BROUTER_ENDPOINT = 'https://brouter.de/brouter';
+  const BROUTER_TIMEOUT_MS = 12000;
+  const PROFILE_LABELS = {
+    trekking: 'Vélo rando',
+    fastbike: 'Vélo route',
+    mtb: 'VTT',
+    shortest: 'Piéton'
+  };
+
+  const toggleBtn = document.getElementById('composerToggleBtn');
+  const composerCard = document.getElementById('composerCard');
+  const closeBtn = document.getElementById('composerCloseBtn');
+  const collapseBtn = document.getElementById('composerCollapseBtn');
+  const pickModeBtn = document.getElementById('composerPickModeBtn');
+  const trackNameInput = document.getElementById('composerTrackName');
+  const colorInput = document.getElementById('composerColorInput');
+  const brouterAutoChk = document.getElementById('composerBrouterAuto');
+  const brouterProfileSel = document.getElementById('composerBrouterProfile');
+  const statsEl = document.getElementById('composerStats');
+  const segmentsListEl = document.getElementById('composerSegmentsList');
+  const reverseAllBtn = document.getElementById('composerReverseAllBtn');
+  const bridgeAllBtn = document.getElementById('composerBridgeAllBtn');
+  const clearBtn = document.getElementById('composerClearBtn');
+  const addTrackBtn = document.getElementById('composerAddTrackBtn');
+  const exportBtn = document.getElementById('composerExportBtn');
+  const feedbackEl = document.getElementById('composerFeedback');
+
+  const hudEl = document.getElementById('composerHud');
+  const hudStepEl = document.getElementById('composerHudStep');
+  const hudTextEl = document.getElementById('composerHudText');
+  const hudCancelABtn = document.getElementById('composerHudCancelA');
+  const hudPauseBtn = document.getElementById('composerHudPause');
+  const hudCloseBtn = document.getElementById('composerHudClose');
+  const searchContainerEl = document.getElementById('placeSearchContainer');
+
+  // Stop map event propagation on composer UI containers
+  ['wheel', 'mousedown', 'click', 'dblclick', 'touchstart'].forEach(evtName => {
+    composerCard.addEventListener(evtName, e => e.stopPropagation());
+    hudEl.addEventListener(evtName, e => e.stopPropagation());
+  });
+
+  const composerLayerGroup = L.layerGroup().addTo(map);
+  const rubberBandGroup = L.layerGroup().addTo(map);
+
+  let isOpen = false;
+  let isPicking = true;
+  let isCollapsed = false;
+  let pendingA = null; // { layer, segIdx, ptIdx, t, lat, lng, ele, cumDistOnSeg, traceName, traceColor }
+  let hoverSnap = null;
+  let composedSegments = []; // [{ id, sourceName, sourceColor, points: [{lat,lng,ele}], reversed, distMeters, isLiaison?, profile? }]
+  let nextSegId = 1;
+  let highlightedSegId = null;
+  let addedTrackCounter = 1;
+  let dragSrcIndex = null;
+  let feedbackTimer = null;
+  let compositionVersion = 0;
+  let routingGapKeys = new Set();
+
+  // Geometry cache per GPX layer
+  const layerGeomCache = new WeakMap();
+
+  function showFeedback(msg, isError) {
+    feedbackEl.textContent = msg;
+    feedbackEl.classList.toggle('error', Boolean(isError));
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+    if (msg) {
+      feedbackTimer = setTimeout(() => {
+        feedbackEl.textContent = '';
+        feedbackEl.classList.remove('error');
+      }, 3600);
+    }
+  }
+
+  function getLayerGeometry(layer) {
+    if (layerGeomCache.has(layer)) return layerGeomCache.get(layer);
+    const segments = [];
+    const layerBounds = L.latLngBounds([]);
+
+    function walk(l) {
+      if (l instanceof L.Polyline) {
+        const rawPts = flattenLatLngs(l.getLatLngs());
+        if (rawPts.length >= 2) {
+          const pts = rawPts.map(pt => {
+            const rawAlt = pt.alt ?? pt.ele ?? pt.meta?.ele;
+            const parsed = (rawAlt !== null && rawAlt !== undefined && rawAlt !== '') ? parseFloat(rawAlt) : null;
+            const ele = (parsed !== null && isFinite(parsed) && parsed >= -450 && parsed <= 9000) ? parsed : null;
+            return { lat: pt.lat, lng: pt.lng, ele };
+          });
+          const cumDist = [0];
+          for (let i = 1; i < pts.length; i++) {
+            const d = map.distance([pts[i - 1].lat, pts[i - 1].lng], [pts[i].lat, pts[i].lng]);
+            cumDist[i] = cumDist[i - 1] + (isFinite(d) && d > 0 ? d : 0);
+          }
+          const bounds = l.getBounds();
+          if (bounds && bounds.isValid()) layerBounds.extend(bounds);
+          segments.push({ pts, cumDist, bounds });
+        }
+      } else if (l.eachLayer) {
+        l.eachLayer(walk);
+      }
+    }
+    walk(layer);
+
+    const geom = { segments, bounds: layerBounds };
+    if (segments.length > 0) layerGeomCache.set(layer, geom);
+    return geom;
+  }
+
+  function getVisibleGpxLayers() {
+    return gpxLayers.filter(l => {
+      const meta = gpxMeta.get(l);
+      return !meta || meta.visible !== false;
+    });
+  }
+
+  function findBestSnap(latlng, restrictLayer) {
+    const layers = restrictLayer ? [restrictLayer] : getVisibleGpxLayers();
+    if (layers.length === 0) return null;
+
+    const mousePt = map.latLngToContainerPoint(latlng);
+    const padMeters = Math.max(200, map.distance(latlng, map.containerPointToLatLng([mousePt.x + SNAP_THRESHOLD_PX * 2, mousePt.y])));
+    const padLat = padMeters / 111320;
+    const padLng = padMeters / (111320 * Math.max(0.15, Math.cos(latlng.lat * Math.PI / 180)));
+
+    let best = null;
+    let bestDistPx = SNAP_THRESHOLD_PX;
+
+    for (const layer of layers) {
+      const meta = gpxMeta.get(layer);
+      if (meta && meta.visible === false) continue;
+      const geom = getLayerGeometry(layer);
+      if (!geom || geom.segments.length === 0) continue;
+      if (geom.bounds.isValid()) {
+        if (
+          latlng.lat < geom.bounds.getSouth() - padLat ||
+          latlng.lat > geom.bounds.getNorth() + padLat ||
+          latlng.lng < geom.bounds.getWest() - padLng ||
+          latlng.lng > geom.bounds.getEast() + padLng
+        ) continue;
+      }
+
+      for (let segIdx = 0; segIdx < geom.segments.length; segIdx++) {
+        const seg = geom.segments[segIdx];
+        if (seg.bounds && seg.bounds.isValid()) {
+          if (
+            latlng.lat < seg.bounds.getSouth() - padLat ||
+            latlng.lat > seg.bounds.getNorth() + padLat ||
+            latlng.lng < seg.bounds.getWest() - padLng ||
+            latlng.lng > seg.bounds.getEast() + padLng
+          ) continue;
+        }
+
+        const pts = seg.pts;
+        let prevPx = map.latLngToContainerPoint([pts[0].lat, pts[0].lng]);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const curPx = map.latLngToContainerPoint([pts[i + 1].lat, pts[i + 1].lng]);
+          const dx = curPx.x - prevPx.x;
+          const dy = curPx.y - prevPx.y;
+          const len2 = dx * dx + dy * dy;
+          let t = 0;
+          if (len2 > 0.0001) {
+            t = ((mousePt.x - prevPx.x) * dx + (mousePt.y - prevPx.y) * dy) / len2;
+            if (t < 0) t = 0;
+            else if (t > 1) t = 1;
+          }
+          const projX = prevPx.x + t * dx;
+          const projY = prevPx.y + t * dy;
+          const distPx = Math.hypot(mousePt.x - projX, mousePt.y - projY);
+
+          if (distPx <= bestDistPx) {
+            bestDistPx = distPx;
+            const p0 = pts[i];
+            const p1 = pts[i + 1];
+            const lat = p0.lat + (p1.lat - p0.lat) * t;
+            const lng = p0.lng + (p1.lng - p0.lng) * t;
+            const ele = (p0.ele !== null && p1.ele !== null)
+              ? p0.ele + (p1.ele - p0.ele) * t
+              : (p0.ele ?? p1.ele ?? null);
+            const cumDistOnSeg = seg.cumDist[i] + (seg.cumDist[i + 1] - seg.cumDist[i]) * t;
+
+            best = {
+              layer,
+              segIdx,
+              ptIdx: i,
+              t,
+              lat,
+              lng,
+              ele,
+              cumDistOnSeg,
+              distPx,
+              traceName: meta?.name || layer.get_name?.() || 'Trace GPX',
+              traceColor: meta?.color || '#0284c7'
+            };
+          }
+          prevPx = curPx;
+        }
+      }
+    }
+
+    return best;
+  }
+
+  function compareSnapPos(a, b) {
+    if (a.segIdx !== b.segIdx) return a.segIdx - b.segIdx;
+    if (a.ptIdx !== b.ptIdx) return a.ptIdx - b.ptIdx;
+    return a.t - b.t;
+  }
+
+  function extractSegmentPoints(posA, posB) {
+    if (!posA || !posB || posA.layer !== posB.layer) return [];
+    const geom = getLayerGeometry(posA.layer);
+    if (!geom || geom.segments.length === 0) return [];
+
+    const backward = compareSnapPos(posA, posB) > 0;
+    const startPos = backward ? posB : posA;
+    const endPos = backward ? posA : posB;
+
+    const raw = [];
+    raw.push({ lat: startPos.lat, lng: startPos.lng, ele: startPos.ele });
+
+    for (let s = startPos.segIdx; s <= endPos.segIdx; s++) {
+      const pts = geom.segments[s].pts;
+      const fromIdx = (s === startPos.segIdx) ? (startPos.ptIdx + 1) : 0;
+      const toIdx = (s === endPos.segIdx) ? endPos.ptIdx : (pts.length - 1);
+      for (let i = fromIdx; i <= toIdx; i++) {
+        raw.push({ lat: pts[i].lat, lng: pts[i].lng, ele: pts[i].ele });
+      }
+    }
+
+    raw.push({ lat: endPos.lat, lng: endPos.lng, ele: endPos.ele });
+
+    if (backward) raw.reverse();
+
+    // Deduplicate nearly-identical consecutive points (< 0.3m)
+    const cleaned = [];
+    for (let i = 0; i < raw.length; i++) {
+      const pt = raw[i];
+      if (cleaned.length === 0 || i === raw.length - 1) {
+        cleaned.push(pt);
+      } else {
+        const prev = cleaned[cleaned.length - 1];
+        const d = map.distance([prev.lat, prev.lng], [pt.lat, pt.lng]);
+        if (d >= 0.3) cleaned.push(pt);
+      }
+    }
+    if (cleaned.length === 2) {
+      const d = map.distance([cleaned[0].lat, cleaned[0].lng], [cleaned[1].lat, cleaned[1].lng]);
+      if (d < 0.3) return [];
+    }
+    return cleaned;
+  }
+
+  function computePointsDistance(points) {
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+      const d = map.distance([points[i - 1].lat, points[i - 1].lng], [points[i].lat, points[i].lng]);
+      if (isFinite(d) && d > 0) total += d;
+    }
+    return total;
+  }
+
+  function getFullComposedPoints() {
+    const all = [];
+    composedSegments.forEach(seg => {
+      const pts = seg.points;
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        if (all.length > 0) {
+          const prev = all[all.length - 1];
+          if (map.distance([prev.lat, prev.lng], [pt.lat, pt.lng]) < 0.5) continue;
+        }
+        all.push({ lat: pt.lat, lng: pt.lng, ele: pt.ele });
+      }
+    });
+    return all;
+  }
+
+  function computeComposedElevationGain(points) {
+    const valid = points.filter(p => p.ele !== null && isFinite(p.ele));
+    if (valid.length < 2) return null;
+    let gain = 0;
+    let loss = 0;
+    let ref = valid[0].ele;
+    for (let i = 1; i < valid.length; i++) {
+      const diff = valid[i].ele - ref;
+      if (diff >= 2.0) {
+        gain += diff;
+        ref = valid[i].ele;
+      } else if (diff <= -2.0) {
+        loss += Math.abs(diff);
+        ref = valid[i].ele;
+      }
+    }
+    return { gain: Math.round(gain), loss: Math.round(loss) };
+  }
+
+  function formatKm(meters) {
+    if (meters < 1000) return `${Math.round(meters)} m`;
+    return `${(meters / 1000).toFixed(2)} km`;
+  }
+
+  // BRouter API routing between two points
+  async function fetchBrouterRoute(fromPt, toPt, profile) {
+    const lonlats = `${fromPt.lng.toFixed(6)},${fromPt.lat.toFixed(6)}|${toPt.lng.toFixed(6)},${toPt.lat.toFixed(6)}`;
+    const url = `${BROUTER_ENDPOINT}?lonlats=${encodeURIComponent(lonlats)}&profile=${encodeURIComponent(profile)}&alternativeidx=0&format=geojson`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), BROUTER_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(errText || `HTTP ${res.status}`);
+      }
+      const geojson = await res.json();
+      const coords = geojson?.features?.[0]?.geometry?.coordinates;
+      if (!Array.isArray(coords) || coords.length < 2) {
+        throw new Error('Aucun itinéraire trouvé par BRouter');
+      }
+      const routedPts = coords.map(c => ({
+        lat: c[1],
+        lng: c[0],
+        ele: (c.length >= 3 && c[2] !== null && c[2] !== undefined && isFinite(c[2])) ? Number(c[2]) : null
+      }));
+
+      // Ensure seamless point-to-point junction with adjacent GPX endpoints
+      const firstRouted = routedPts[0];
+      const gapStart = map.distance([fromPt.lat, fromPt.lng], [firstRouted.lat, firstRouted.lng]);
+      if (gapStart > 0.5 && gapStart < 500) {
+        routedPts.unshift({
+          lat: fromPt.lat,
+          lng: fromPt.lng,
+          ele: fromPt.ele ?? firstRouted.ele
+        });
+      }
+      const lastRouted = routedPts[routedPts.length - 1];
+      const gapEnd = map.distance([lastRouted.lat, lastRouted.lng], [toPt.lat, toPt.lng]);
+      if (gapEnd > 0.5 && gapEnd < 500) {
+        routedPts.push({
+          lat: toPt.lat,
+          lng: toPt.lng,
+          ele: toPt.ele ?? lastRouted.ele
+        });
+      }
+      return routedPts;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function bridgeSegmentPair(prevSegId, nextSegId) {
+    const gapKey = `${prevSegId}->${nextSegId}`;
+    if (routingGapKeys.has(gapKey)) return false;
+
+    const prevIdx = composedSegments.findIndex(s => s.id === prevSegId);
+    if (prevIdx < 0 || prevIdx + 1 >= composedSegments.length) return false;
+    if (composedSegments[prevIdx + 1].id !== nextSegId) return false;
+
+    const prevSeg = composedSegments[prevIdx];
+    const nextSeg = composedSegments[prevIdx + 1];
+    const fromPt = prevSeg.points[prevSeg.points.length - 1];
+    const toPt = nextSeg.points[0];
+    const gapMeters = map.distance([fromPt.lat, fromPt.lng], [toPt.lat, toPt.lng]);
+    if (gapMeters <= GAP_THRESHOLD_METERS) return false;
+
+    const profile = brouterProfileSel.value || 'trekking';
+    const capturedVersion = compositionVersion;
+    routingGapKeys.add(gapKey);
+    renderPanelUI();
+
+    try {
+      const pts = await fetchBrouterRoute(fromPt, toPt, profile);
+      // Verify composition was not modified incompatibly while fetching
+      if (compositionVersion !== capturedVersion) {
+        const curPrevIdx = composedSegments.findIndex(s => s.id === prevSegId);
+        if (curPrevIdx < 0 || curPrevIdx + 1 >= composedSegments.length || composedSegments[curPrevIdx + 1].id !== nextSegId) {
+          return false;
+        }
+      }
+      const insertAt = composedSegments.findIndex(s => s.id === nextSegId);
+      if (insertAt < 1) return false;
+
+      const distMeters = computePointsDistance(pts);
+      const profileLabel = PROFILE_LABELS[profile] || profile;
+      compositionVersion++;
+      composedSegments.splice(insertAt, 0, {
+        id: nextSegId++,
+        sourceName: `BRouter (${profileLabel})`,
+        sourceColor: '#0284c7',
+        points: pts,
+        reversed: false,
+        distMeters,
+        isLiaison: true,
+        profile
+      });
+      showFeedback(`Liaison BRouter ajoutée (${formatKm(distMeters)}).`);
+      return true;
+    } catch (err) {
+      const msg = err?.name === 'AbortError'
+        ? 'BRouter : délai dépassé.'
+        : 'BRouter : chemin introuvable pour ce saut.';
+      showFeedback(msg, true);
+      return false;
+    } finally {
+      routingGapKeys.delete(gapKey);
+      renderAll();
+    }
+  }
+
+  async function bridgeAllGaps() {
+    const pairs = [];
+    for (let i = 1; i < composedSegments.length; i++) {
+      const prev = composedSegments[i - 1];
+      const cur = composedSegments[i];
+      const gap = map.distance(
+        [prev.points[prev.points.length - 1].lat, prev.points[prev.points.length - 1].lng],
+        [cur.points[0].lat, cur.points[0].lng]
+      );
+      if (gap > GAP_THRESHOLD_METERS) {
+        pairs.push([prev.id, cur.id]);
+      }
+    }
+    for (const [pId, nId] of pairs) {
+      await bridgeSegmentPair(pId, nId);
+    }
+  }
+
+  function renderMapOverlay() {
+    composerLayerGroup.clearLayers();
+    if (!isOpen) return;
+
+    const previewColor = colorInput.value || '#e11d48';
+
+    composedSegments.forEach((seg, idx) => {
+      const latlngs = seg.points.map(p => [p.lat, p.lng]);
+      if (latlngs.length < 2) return;
+      const isHighlighted = seg.id === highlightedSegId;
+      const strokeColor = isHighlighted
+        ? '#facc15'
+        : (seg.isLiaison ? '#0284c7' : previewColor);
+
+      L.polyline(latlngs, {
+        color: '#ffffff',
+        weight: isHighlighted ? 10 : 8,
+        opacity: 0.9,
+        interactive: false
+      }).addTo(composerLayerGroup);
+
+      L.polyline(latlngs, {
+        color: strokeColor,
+        weight: isHighlighted ? 6 : 4.5,
+        dashArray: seg.isLiaison ? '8 5' : null,
+        opacity: 0.98,
+        interactive: false
+      }).addTo(composerLayerGroup);
+
+      // Dashed connector if gap > threshold from previous segment
+      if (idx > 0) {
+        const prevPts = composedSegments[idx - 1].points;
+        const prevEnd = prevPts[prevPts.length - 1];
+        const curStart = seg.points[0];
+        const gap = map.distance([prevEnd.lat, prevEnd.lng], [curStart.lat, curStart.lng]);
+        if (gap > GAP_THRESHOLD_METERS) {
+          L.polyline([[prevEnd.lat, prevEnd.lng], [curStart.lat, curStart.lng]], {
+            color: '#f97316',
+            weight: 2.5,
+            dashArray: '4 6',
+            opacity: 0.85,
+            interactive: false
+          }).addTo(composerLayerGroup);
+        }
+      }
+
+      if (idx > 0) {
+        const pStart = seg.points[0];
+        L.marker([pStart.lat, pStart.lng], {
+          interactive: false,
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="composer-pin pin-seg${seg.isLiaison ? ' liaison-idx' : ''}">${idx + 1}</div>`,
+            iconSize: [19, 19],
+            iconAnchor: [9, 9]
+          })
+        }).addTo(composerLayerGroup);
+      }
+    });
+
+    // Global Start (D) and End (F) pins
+    if (composedSegments.length > 0) {
+      const firstPts = composedSegments[0].points;
+      const lastPts = composedSegments[composedSegments.length - 1].points;
+      const startPt = firstPts[0];
+      const endPt = lastPts[lastPts.length - 1];
+
+      L.marker([startPt.lat, startPt.lng], {
+        interactive: false,
+        icon: L.divIcon({
+          className: '',
+          html: '<div class="composer-pin pin-start">D</div>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        })
+      }).addTo(composerLayerGroup);
+
+      L.marker([endPt.lat, endPt.lng], {
+        interactive: false,
+        icon: L.divIcon({
+          className: '',
+          html: '<div class="composer-pin pin-end">F</div>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        })
+      }).addTo(composerLayerGroup);
+    }
+
+    // Pending point A pin
+    if (pendingA) {
+      L.marker([pendingA.lat, pendingA.lng], {
+        interactive: false,
+        icon: L.divIcon({
+          className: '',
+          html: '<div class="composer-pin pin-a">A</div>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        })
+      }).addTo(composerLayerGroup);
+    }
+  }
+
+  function renderRubberBand() {
+    rubberBandGroup.clearLayers();
+    if (!isOpen || !isPicking || !hoverSnap) return;
+
+    const snapDot = L.circleMarker([hoverSnap.lat, hoverSnap.lng], {
+      radius: 7,
+      color: '#ffffff',
+      weight: 2.5,
+      fillColor: pendingA ? '#e11d48' : '#16a34a',
+      fillOpacity: 1,
+      interactive: false
+    }).addTo(rubberBandGroup);
+
+    if (pendingA && hoverSnap.layer === pendingA.layer) {
+      const previewPts = extractSegmentPoints(pendingA, hoverSnap);
+      if (previewPts.length >= 2) {
+        const previewDist = computePointsDistance(previewPts);
+        L.polyline(previewPts.map(p => [p.lat, p.lng]), {
+          color: '#16a34a',
+          weight: 5,
+          dashArray: '8 6',
+          opacity: 0.95,
+          interactive: false
+        }).addTo(rubberBandGroup);
+
+        snapDot.bindTooltip(`Arrivée B · ${formatKm(previewDist)}`, {
+          direction: 'top',
+          offset: [0, -10],
+          className: 'composer-snap-tooltip',
+          permanent: true
+        }).openTooltip();
+      }
+    } else if (!pendingA) {
+      snapDot.bindTooltip(`Départ A · ${hoverSnap.traceName} (${(hoverSnap.cumDistOnSeg / 1000).toFixed(1)} km)`, {
+        direction: 'top',
+        offset: [0, -10],
+        className: 'composer-snap-tooltip',
+        permanent: true
+      }).openTooltip();
+    }
+  }
+
+  function updateHud() {
+    const searchVisible = searchContainerEl && searchContainerEl.classList.contains('visible');
+    hudEl.classList.toggle('search-hidden', !searchVisible);
+    hudEl.classList.toggle('visible', isOpen);
+    if (!isOpen) return;
+
+    const visibleCount = getVisibleGpxLayers().length;
+    if (!isPicking) {
+      hudStepEl.className = 'composer-hud-step step-paused';
+      hudStepEl.textContent = '⏸';
+      hudTextEl.textContent = 'En pause — déplacez la carte librement';
+      hudCancelABtn.style.display = pendingA ? 'inline-block' : 'none';
+      hudPauseBtn.textContent = 'Reprendre';
+      return;
+    }
+
+    hudPauseBtn.textContent = 'Pause';
+    if (visibleCount === 0) {
+      hudStepEl.className = 'composer-hud-step step-paused';
+      hudStepEl.textContent = '!';
+      hudTextEl.textContent = 'Importez ou cochez une trace GPX';
+      hudCancelABtn.style.display = 'none';
+    } else if (!pendingA) {
+      hudStepEl.className = 'composer-hud-step step-a';
+      hudStepEl.textContent = 'A';
+      hudTextEl.textContent = 'Cliquez le départ (A) sur une trace';
+      hudCancelABtn.style.display = 'none';
+    } else {
+      hudStepEl.className = 'composer-hud-step step-b';
+      hudStepEl.textContent = 'B';
+      hudTextEl.textContent = `Cliquez l'arrivée (B) sur « ${pendingA.traceName} »`;
+      hudCancelABtn.style.display = 'inline-block';
+    }
+  }
+
+  function updateCursor() {
+    const mapEl = document.getElementById('map');
+    if (!isOpen || !isPicking) {
+      mapEl.style.cursor = '';
+      return;
+    }
+    mapEl.style.cursor = hoverSnap ? 'crosshair' : 'default';
+  }
+
+  function renderPanelUI() {
+    const hasSegments = composedSegments.length > 0;
+    const totalMeters = composedSegments.reduce((acc, s) => acc + s.distMeters, 0);
+    const fullPts = hasSegments ? getFullComposedPoints() : [];
+    const elev = hasSegments ? computeComposedElevationGain(fullPts) : null;
+
+    let gapCount = 0;
+    for (let i = 1; i < composedSegments.length; i++) {
+      const pEnd = composedSegments[i - 1].points[composedSegments[i - 1].points.length - 1];
+      const cStart = composedSegments[i].points[0];
+      if (map.distance([pEnd.lat, pEnd.lng], [cStart.lat, cStart.lng]) > GAP_THRESHOLD_METERS) {
+        gapCount++;
+      }
+    }
+
+    const segWord = composedSegments.length > 1 ? 'tronçons' : 'tronçon';
+    const dPlusTxt = elev ? `D+ ${elev.gain} m` : 'D+ —';
+    statsEl.innerHTML = `
+      <span><strong>${composedSegments.length}</strong> ${segWord}</span>
+      <span><strong>${formatKm(totalMeters)}</strong></span>
+      <span>${dPlusTxt}</span>
+    `;
+
+    reverseAllBtn.disabled = !hasSegments;
+    clearBtn.disabled = !hasSegments;
+    addTrackBtn.disabled = !hasSegments;
+    exportBtn.disabled = !hasSegments;
+    bridgeAllBtn.style.display = gapCount > 0 ? 'inline-block' : 'none';
+    bridgeAllBtn.disabled = routingGapKeys.size > 0;
+
+    pickModeBtn.classList.toggle('picking', isPicking);
+    pickModeBtn.textContent = isPicking ? 'Clic actif' : 'En pause';
+
+    composerCard.classList.toggle('collapsed', isCollapsed);
+    collapseBtn.textContent = isCollapsed ? '▴' : '▾';
+    collapseBtn.title = isCollapsed ? 'Déplier le panneau' : 'Réduire le panneau';
+
+    segmentsListEl.innerHTML = '';
+    if (!hasSegments) {
+      const emptyDiv = document.createElement('div');
+      emptyDiv.className = 'composer-empty';
+      emptyDiv.textContent = getVisibleGpxLayers().length === 0
+        ? 'Importez ou cochez une trace GPX, puis cliquez Départ A → Arrivée B.'
+        : 'Cliquez un point de départ (A) puis un point d’arrivée (B) sur n’importe quelle trace affichée.';
+      segmentsListEl.appendChild(emptyDiv);
+    } else {
+      composedSegments.forEach((seg, idx) => {
+        // Gap banner before this segment if disconnected from previous segment
+        if (idx > 0) {
+          const prevSeg = composedSegments[idx - 1];
+          const prevEnd = prevSeg.points[prevSeg.points.length - 1];
+          const curStart = seg.points[0];
+          const gapMeters = map.distance([prevEnd.lat, prevEnd.lng], [curStart.lat, curStart.lng]);
+          if (gapMeters > GAP_THRESHOLD_METERS) {
+            const gapKey = `${prevSeg.id}->${seg.id}`;
+            const isRouting = routingGapKeys.has(gapKey);
+            const banner = document.createElement('div');
+            banner.className = 'composer-gap-banner';
+
+            const txt = document.createElement('span');
+            txt.textContent = isRouting
+              ? 'Calcul BRouter en cours…'
+              : `Saut de ${formatKm(gapMeters)}`;
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'composer-gap-btn';
+            btn.textContent = isRouting ? '⏳ Calcul…' : '⚡ Raccorder BRouter';
+            btn.disabled = isRouting;
+            btn.addEventListener('click', () => {
+              bridgeSegmentPair(prevSeg.id, seg.id);
+            });
+
+            banner.appendChild(txt);
+            banner.appendChild(btn);
+            segmentsListEl.appendChild(banner);
+          }
+        }
+
+        const item = document.createElement('div');
+        item.className = `composer-seg-item${seg.isLiaison ? ' is-liaison' : ''}`;
+        item.draggable = true;
+        item.dataset.index = String(idx);
+
+        const idxBadge = document.createElement('span');
+        idxBadge.className = `composer-seg-idx${seg.isLiaison ? ' liaison-idx' : ''}`;
+        idxBadge.textContent = String(idx + 1);
+
+        const info = document.createElement('div');
+        info.className = 'composer-seg-info';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'composer-seg-title';
+        const dot = document.createElement('span');
+        dot.className = 'composer-seg-dot';
+        dot.style.background = seg.sourceColor;
+        const nameTxt = document.createElement('span');
+        nameTxt.className = 'composer-seg-title-text';
+        nameTxt.textContent = seg.sourceName;
+        nameTxt.title = seg.sourceName;
+        titleRow.appendChild(dot);
+        titleRow.appendChild(nameTxt);
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'composer-seg-meta';
+        let metaHtml = `${formatKm(seg.distMeters)} · ${seg.points.length} pts`;
+        if (seg.reversed) metaHtml += ` · <span class="reversed-label">⇄ Inversé</span>`;
+        metaRow.innerHTML = metaHtml;
+
+        info.appendChild(titleRow);
+        info.appendChild(metaRow);
+
+        const actions = document.createElement('div');
+        actions.className = 'composer-seg-actions';
+
+        const revBtn = document.createElement('button');
+        revBtn.type = 'button';
+        revBtn.className = `composer-seg-btn${seg.reversed ? ' rev-active' : ''}`;
+        revBtn.textContent = '⇄';
+        revBtn.title = 'Inverser le sens de ce tronçon';
+        revBtn.addEventListener('click', () => {
+          compositionVersion++;
+          seg.points.reverse();
+          seg.reversed = !seg.reversed;
+          renderAll();
+        });
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'composer-seg-btn';
+        upBtn.textContent = '↑';
+        upBtn.title = 'Monter ce tronçon';
+        upBtn.disabled = idx === 0;
+        upBtn.addEventListener('click', () => {
+          if (idx === 0) return;
+          compositionVersion++;
+          const tmp = composedSegments[idx - 1];
+          composedSegments[idx - 1] = composedSegments[idx];
+          composedSegments[idx] = tmp;
+          renderAll();
+        });
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.className = 'composer-seg-btn';
+        downBtn.textContent = '↓';
+        downBtn.title = 'Descendre ce tronçon';
+        downBtn.disabled = idx === composedSegments.length - 1;
+        downBtn.addEventListener('click', () => {
+          if (idx === composedSegments.length - 1) return;
+          compositionVersion++;
+          const tmp = composedSegments[idx + 1];
+          composedSegments[idx + 1] = composedSegments[idx];
+          composedSegments[idx] = tmp;
+          renderAll();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'composer-seg-btn del';
+        delBtn.textContent = '×';
+        delBtn.title = 'Supprimer ce tronçon';
+        delBtn.addEventListener('click', () => {
+          compositionVersion++;
+          composedSegments.splice(idx, 1);
+          if (highlightedSegId === seg.id) highlightedSegId = null;
+          renderAll();
+        });
+
+        actions.appendChild(revBtn);
+        actions.appendChild(upBtn);
+        actions.appendChild(downBtn);
+        actions.appendChild(delBtn);
+
+        item.appendChild(idxBadge);
+        item.appendChild(info);
+        item.appendChild(actions);
+
+        // Hover highlight on map
+        item.addEventListener('mouseenter', () => {
+          highlightedSegId = seg.id;
+          renderMapOverlay();
+        });
+        item.addEventListener('mouseleave', () => {
+          if (highlightedSegId === seg.id) {
+            highlightedSegId = null;
+            renderMapOverlay();
+          }
+        });
+
+        // Drag & drop reordering
+        item.addEventListener('dragstart', e => {
+          dragSrcIndex = idx;
+          item.classList.add('dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(idx));
+          }
+        });
+        item.addEventListener('dragend', () => {
+          item.classList.remove('dragging');
+          dragSrcIndex = null;
+          segmentsListEl.querySelectorAll('.composer-seg-item').forEach(el => el.classList.remove('drag-over'));
+        });
+        item.addEventListener('dragover', e => {
+          e.preventDefault();
+          if (dragSrcIndex !== null && dragSrcIndex !== idx) {
+            item.classList.add('drag-over');
+          }
+        });
+        item.addEventListener('dragleave', () => {
+          item.classList.remove('drag-over');
+        });
+        item.addEventListener('drop', e => {
+          e.preventDefault();
+          item.classList.remove('drag-over');
+          if (dragSrcIndex === null || dragSrcIndex === idx) return;
+          compositionVersion++;
+          const [moved] = composedSegments.splice(dragSrcIndex, 1);
+          composedSegments.splice(idx, 0, moved);
+          dragSrcIndex = null;
+          renderAll();
+        });
+
+        segmentsListEl.appendChild(item);
+      });
+    }
+  }
+
+  function renderAll() {
+    renderPanelUI();
+    renderMapOverlay();
+    renderRubberBand();
+    updateHud();
+    updateCursor();
+  }
+
+  function setComposerOpen(open) {
+    isOpen = open;
+    toggleBtn.classList.toggle('active', open);
+    composerCard.classList.toggle('open', open);
+    composerCard.setAttribute('aria-hidden', String(!open));
+    if (open) {
+      isPicking = true;
+      isCollapsed = false;
+    } else {
+      pendingA = null;
+      hoverSnap = null;
+      highlightedSegId = null;
+    }
+    renderAll();
+  }
+
+  function setPickingMode(picking) {
+    isPicking = picking;
+    if (!picking) hoverSnap = null;
+    renderAll();
+  }
+
+  function cancelPendingA() {
+    pendingA = null;
+    hoverSnap = null;
+    renderAll();
+  }
+
+  function escapeXml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  function buildComposedGpxXml() {
+    const rawName = (trackNameInput.value || '').trim() || 'Trace_composee';
+    const safeName = escapeXml(rawName);
+    const pts = getFullComposedPoints();
+    if (pts.length < 2) return null;
+
+    const lines = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="Afficheur GPX" xmlns="http://www.topografix.com/GPX/1/1">',
+      '  <metadata>',
+      `    <name>${safeName}</name>`,
+      `    <time>${new Date().toISOString()}</time>`,
+      '  </metadata>',
+      '  <trk>',
+      `    <name>${safeName}</name>`,
+      '    <trkseg>'
+    ];
+
+    for (const pt of pts) {
+      const latStr = pt.lat.toFixed(6);
+      const lngStr = pt.lng.toFixed(6);
+      if (pt.ele !== null && isFinite(pt.ele)) {
+        lines.push(`      <trkpt lat="${latStr}" lon="${lngStr}"><ele>${pt.ele.toFixed(1)}</ele></trkpt>`);
+      } else {
+        lines.push(`      <trkpt lat="${latStr}" lon="${lngStr}"/>`);
+      }
+    }
+
+    lines.push('    </trkseg>', '  </trk>', '</gpx>');
+    return { name: rawName, xml: lines.join('\n') };
+  }
+
+  // Event listeners
+  toggleBtn.addEventListener('click', () => setComposerOpen(!isOpen));
+  closeBtn.addEventListener('click', () => setComposerOpen(false));
+  hudCloseBtn.addEventListener('click', () => setComposerOpen(false));
+  collapseBtn.addEventListener('click', () => {
+    isCollapsed = !isCollapsed;
+    renderPanelUI();
+  });
+  pickModeBtn.addEventListener('click', () => setPickingMode(!isPicking));
+  hudPauseBtn.addEventListener('click', () => setPickingMode(!isPicking));
+  hudCancelABtn.addEventListener('click', cancelPendingA);
+  bridgeAllBtn.addEventListener('click', bridgeAllGaps);
+
+  colorInput.addEventListener('input', () => {
+    renderMapOverlay();
+  });
+
+  reverseAllBtn.addEventListener('click', () => {
+    if (composedSegments.length === 0) return;
+    compositionVersion++;
+    composedSegments.reverse();
+    composedSegments.forEach(seg => {
+      seg.points.reverse();
+      seg.reversed = !seg.reversed;
+    });
+    renderAll();
+  });
+
+  clearBtn.addEventListener('click', () => {
+    compositionVersion++;
+    composedSegments = [];
+    pendingA = null;
+    highlightedSegId = null;
+    routingGapKeys.clear();
+    showFeedback('');
+    renderAll();
+  });
+
+  addTrackBtn.addEventListener('click', () => {
+    const built = buildComposedGpxXml();
+    if (!built) return;
+    const displayName = built.name.toLowerCase().endsWith('.gpx')
+      ? built.name
+      : `${built.name}.gpx`;
+    addGpxFromText(displayName, built.xml, {
+      fitBounds: false,
+      color: colorInput.value || '#e11d48'
+    });
+    addedTrackCounter++;
+    showFeedback(`« ${displayName} » ajoutée à la carte !`);
+  });
+
+  exportBtn.addEventListener('click', () => {
+    const built = buildComposedGpxXml();
+    if (!built) return;
+    const cleanFileBase = built.name
+      .replace(/\.gpx$/i, '')
+      .replace(/[\\/:*?"<>|]+/g, '_')
+      .trim() || `trace_composee_${addedTrackCounter}`;
+    const fileName = `${cleanFileBase}.gpx`;
+    const blob = new Blob([built.xml], { type: 'application/gpx+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showFeedback(`Fichier ${fileName} téléchargé.`);
+  });
+
+  // Map interactions
+  map.on('mousemove', e => {
+    if (!isOpen || !isPicking) return;
+    hoverSnap = findBestSnap(e.latlng, pendingA ? pendingA.layer : null);
+    renderRubberBand();
+    updateCursor();
+  });
+
+  map.on('mouseout', () => {
+    if (!isOpen || !isPicking) return;
+    if (hoverSnap) {
+      hoverSnap = null;
+      renderRubberBand();
+      updateCursor();
+    }
+  });
+
+  map.on('click', e => {
+    if (!isOpen || !isPicking) return;
+    const snap = findBestSnap(e.latlng, pendingA ? pendingA.layer : null);
+    if (!snap) return;
+
+    if (!pendingA) {
+      pendingA = snap;
+      hoverSnap = snap;
+      renderAll();
+      return;
+    }
+
+    // Step 2: Arrivée B on same trace
+    const points = extractSegmentPoints(pendingA, snap);
+    if (points.length < 2) {
+      showFeedback('Tronçon trop court : cliquez un point B plus éloigné.', true);
+      return;
+    }
+
+    const prevSeg = composedSegments.length > 0 ? composedSegments[composedSegments.length - 1] : null;
+    const newSeg = {
+      id: nextSegId++,
+      sourceName: pendingA.traceName,
+      sourceColor: pendingA.traceColor,
+      points,
+      reversed: false,
+      distMeters: computePointsDistance(points),
+      isLiaison: false
+    };
+
+    compositionVersion++;
+    composedSegments.push(newSeg);
+
+    pendingA = null;
+    hoverSnap = findBestSnap(e.latlng, null);
+    renderAll();
+
+    // Auto-route gap via BRouter if enabled and gap > threshold
+    if (prevSeg && brouterAutoChk.checked) {
+      const prevEnd = prevSeg.points[prevSeg.points.length - 1];
+      const newStart = newSeg.points[0];
+      const gapMeters = map.distance([prevEnd.lat, prevEnd.lng], [newStart.lat, newStart.lng]);
+      if (gapMeters > GAP_THRESHOLD_METERS) {
+        bridgeSegmentPair(prevSeg.id, newSeg.id);
+      }
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (!isOpen) return;
+    if (e.key === 'Escape' && pendingA) {
+      cancelPendingA();
+    }
+  });
+
+  // React to search box visibility toggle so HUD never overlaps it
+  const enableSearchChk = document.getElementById('enableSearchCheckbox');
+  if (enableSearchChk) {
+    enableSearchChk.addEventListener('change', () => {
+      updateHud();
+    });
+  }
+
+  // React to GPX layer load/toggle/removal
+  window.__onGpxInventoryChange = function(removedLayer) {
+    if (removedLayer) {
+      layerGeomCache.delete(removedLayer);
+      if (pendingA && pendingA.layer === removedLayer) {
+        pendingA = null;
+      }
+    }
+    if (pendingA) {
+      const meta = gpxMeta.get(pendingA.layer);
+      if (meta && meta.visible === false) pendingA = null;
+    }
+    if (isOpen) renderAll();
+  };
+})();
+</script>
+
+<div id="offlineIndicator" role="status">Mode hors ligne — Données en cache utilisées</div>
+
+<div id="iosInstallModal" aria-hidden="true">
+  <div class="ios-install-dialog">
+    <h4>Installer sur iPhone / iPad</h4>
+    <p>
+      1. Appuyez sur le bouton <strong>Partager</strong> dans la barre de Safari.<br />
+      2. Faites défiler vers le bas et appuyez sur <strong>Sur l'écran d'accueil</strong>.
+    </p>
+    <button type="button" id="iosInstallClose">Fermer</button>
+  </div>
+</div>
+
+<script type="module" src="/src/pwa.ts"></script>
+</body>
+</html>
