@@ -483,6 +483,56 @@ body {
 #poiFloatingBar.visible {
   display: flex;
 }
+
+/* Slope Legend Box */
+#slopeLegend {
+  position: fixed;
+  bottom: 24px;
+  right: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(0,0,0,0.15);
+  border: 1px solid rgba(0,0,0,0.12);
+  padding: 8px 12px;
+  z-index: 1004;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: #1e293b;
+  user-select: none;
+  pointer-events: auto;
+}
+#slopeLegend.visible {
+  display: flex;
+}
+.slope-legend-title {
+  font-weight: 700;
+  font-size: 11.5px;
+  color: #0f172a;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(0,0,0,0.08);
+  padding-bottom: 2px;
+}
+.slope-legend-items {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.slope-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.slope-legend-color {
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
 #poiFloatingRefresh,
 #poiFloatingAirbnb,
 #poiFloatingBooking {
@@ -1925,6 +1975,19 @@ margin-right:6px;
   </a>
 </div>
 
+<div id="slopeLegend">
+  <div class="slope-legend-title">Pente de la trace</div>
+  <div class="slope-legend-items">
+    <div class="slope-legend-row"><span class="slope-legend-color" style="background:#c0392b"></span><span>> 10% (Forte montée)</span></div>
+    <div class="slope-legend-row"><span class="slope-legend-color" style="background:#d35400"></span><span>8 - 10% (Soutenue)</span></div>
+    <div class="slope-legend-row"><span class="slope-legend-color" style="background:#e67e22"></span><span>5 - 8% (Modérée)</span></div>
+    <div class="slope-legend-row"><span class="slope-legend-color" style="background:#f1c40f"></span><span>2 - 5% (Douce)</span></div>
+    <div class="slope-legend-row"><span class="slope-legend-color" style="background:#2ecc71"></span><span>-2% à 2% (Plat)</span></div>
+    <div class="slope-legend-row"><span class="slope-legend-color" style="background:#38bdf8"></span><span>-6% à -2% (Descente mod.)</span></div>
+    <div class="slope-legend-row"><span class="slope-legend-color" style="background:#1d4ed8"></span><span>< -6% (Forte descente)</span></div>
+  </div>
+</div>
+
 <div id="basemaps">
   <div style="display:flex; flex-direction:column; align-items:center; gap:2px;">
     <img id="basemapBtn" src="https://FabriziodelaRusta.github.io/icons/OSM.png" alt="Choisir carte">
@@ -2162,6 +2225,7 @@ function setLayerPolylinesColor(l, newColor) {
 }
 
 function notifyGpxInventoryChanged(removedLayer) {
+  updateMapSlopeColoring();
   if (typeof window.__onGpxInventoryChange === 'function') {
     window.__onGpxInventoryChange(removedLayer || null);
   }
@@ -2200,6 +2264,7 @@ function addGpxFromText(name, rawText, options = {}) {
     if (showKm) createKmMarkersForLayer(layer);
     if (fitBounds) setTimeout(fitMapToAllGpx, 0);
     notifyGpxInventoryChanged();
+    setTimeout(updateMapSlopeColoring, 150);
   })
   .addTo(map);
 }
@@ -2725,9 +2790,20 @@ function computeWindowSlope(data, idx, halfWindow = 2) {
   const i1 = Math.min(data.length - 1, idx + halfWindow);
   const pStart = data[i0];
   const pEnd = data[i1];
-  const dxMeters = (pEnd.x - pStart.x) * 1000;
+
+  let dxMeters = 0;
+  let dyMeters = 0;
+
+  if (pStart.dist !== undefined && pEnd.dist !== undefined) {
+    dxMeters = pEnd.dist - pStart.dist;
+    dyMeters = (pEnd.alt !== undefined ? pEnd.alt : 0) - (pStart.alt !== undefined ? pStart.alt : 0);
+  } else if (pStart.x !== undefined && pEnd.x !== undefined) {
+    dxMeters = (pEnd.x - pStart.x) * 1000;
+    dyMeters = pEnd.y - pStart.y;
+  }
+
   if (!isFinite(dxMeters) || dxMeters < 1) return 0;
-  return ((pEnd.y - pStart.y) / dxMeters) * 100;
+  return (dyMeters / dxMeters) * 100;
 }
 
 // Couleur selon la pente réelle (descente vs plat vs montée)
@@ -2773,6 +2849,71 @@ const slopeColorPlugin = {
     ctx.restore();
   }
 };
+
+// Coloration de la trace unique sur la carte selon la pente
+function updateMapSlopeColoring() {
+  const visibleLayers = gpxLayers.filter(l => {
+    const meta = gpxMeta.get(l);
+    return !meta || meta.visible !== false;
+  });
+  const isSingle = visibleLayers.length === 1;
+  const slopeLegendEl = document.getElementById('slopeLegend');
+
+  gpxLayers.forEach(layer => {
+    const meta = gpxMeta.get(layer);
+    if (!meta) return;
+
+    if (isSingle && visibleLayers[0] === layer && meta.visible !== false) {
+      const segments = getSegmentsFromLayer(layer);
+      if (segments.length > 0) {
+        setLayerPolylinesVisible(layer, false);
+
+        if (!meta.slopeLayerGroup || meta.slopeLayerGroup.getLayers().length === 0) {
+          if (meta.slopeLayerGroup) {
+            map.removeLayer(meta.slopeLayerGroup);
+          }
+          meta.slopeLayerGroup = L.layerGroup();
+          const { profile } = resampleAndSmoothSegments(segments, 15);
+          if (profile.length >= 2) {
+            for (let i = 1; i < profile.length; i++) {
+              const p0 = profile[i - 1];
+              const p1 = profile[i];
+              const slopePct = computeWindowSlope(profile, i, 2);
+              const color = getSlopeColor(slopePct);
+              const subLine = L.polyline([[p0.lat, p0.lng], [p1.lat, p1.lng]], {
+                color: color,
+                weight: 4,
+                opacity: 0.9,
+                lineCap: 'round',
+                lineJoin: 'round'
+              });
+              meta.slopeLayerGroup.addLayer(subLine);
+            }
+          }
+        }
+        if (!map.hasLayer(meta.slopeLayerGroup)) {
+          meta.slopeLayerGroup.addTo(map);
+        }
+      }
+    } else {
+      if (meta.slopeLayerGroup) {
+        if (map.hasLayer(meta.slopeLayerGroup)) {
+          map.removeLayer(meta.slopeLayerGroup);
+        }
+        meta.slopeLayerGroup = null;
+      }
+      if (meta.visible !== false) {
+        setLayerPolylinesVisible(layer, true);
+      } else {
+        setLayerPolylinesVisible(layer, false);
+      }
+    }
+  });
+
+  if (slopeLegendEl) {
+    slopeLegendEl.classList.toggle('visible', isSingle);
+  }
+}
 
 function refreshElevationCharts() {
     const activeLayers = gpxLayers.filter(l => {
