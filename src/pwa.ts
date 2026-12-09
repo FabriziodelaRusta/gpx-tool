@@ -5,6 +5,12 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+const mapillaryClientToken = (import.meta.env.VITE_MAPILLARY_CLIENT_TOKEN || '').trim();
+if (mapillaryClientToken) {
+  (window as unknown as { __VITE_MAPILLARY_CLIENT_TOKEN__?: string }).__VITE_MAPILLARY_CLIENT_TOKEN__ = mapillaryClientToken;
+  window.dispatchEvent(new CustomEvent('mapillary-client-token-ready'));
+}
+
 if ('serviceWorker' in navigator) {
   if (import.meta.env.DEV) {
     void navigator.serviceWorker.getRegistrations().then(async (regs) => {

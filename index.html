@@ -9020,6 +9020,8 @@ gpxPanel.addEventListener('mousedown', e=>{ if(isOverInteractiveElement(e)) { e.
   let userDismissedViewer = false;
   let focusedPhotoLayer = null;
   let mapillaryConfigured = false;
+  let mapillaryServerProxy = false;
+  let mapillaryClientToken = '';
   let autoPlayTimer = null;
   let svExploreMode = 'trace'; // 'trace' | 'free' (routes hors trace ou point libre sans GPX)
   let freeExplorePoint = null;
@@ -9587,15 +9589,66 @@ gpxPanel.addEventListener('mousedown', e=>{ if(isOverInteractiveElement(e)) { e.
   async function fetchMapillaryForBbox(bbox, signal) {
     if (!mapillaryConfigured) return [];
     const bboxStr = `${bbox.west},${bbox.south},${bbox.east},${bbox.north}`;
-    const res = await fetch(`/api/mapillary/photos?bbox=${encodeURIComponent(bboxStr)}&limit=300`, { signal });
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!data?.configured) {
-      mapillaryConfigured = false;
-      syncMapillaryStatusUi();
-      return [];
+    let items = [];
+    if (mapillaryServerProxy) {
+      const res = await fetch(`/api/mapillary/photos?bbox=${encodeURIComponent(bboxStr)}&limit=300`, { signal });
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!data?.configured) {
+        mapillaryServerProxy = false;
+        mapillaryConfigured = Boolean(mapillaryClientToken);
+        syncMapillaryStatusUi();
+        if (!mapillaryConfigured) return [];
+      } else {
+        items = Array.isArray(data.items) ? data.items : [];
+      }
     }
-    const items = Array.isArray(data.items) ? data.items : [];
+    if (!mapillaryServerProxy && mapillaryClientToken) {
+      const url = new URL('https://graph.mapillary.com/images');
+      url.searchParams.set(
+        'fields',
+        'id,captured_at,computed_geometry,geometry,thumb_256_url,thumb_1024_url,thumb_2048_url,compass_angle,computed_compass_angle,is_pano,camera_type,sequence,creator'
+      );
+      url.searchParams.set('bbox', bboxStr);
+      url.searchParams.set('limit', '300');
+      url.searchParams.set('access_token', mapillaryClientToken);
+      const res = await fetch(url.toString(), { signal });
+      if (!res.ok) return [];
+      const payload = await res.json();
+      const rawData = Array.isArray(payload?.data) ? payload.data : [];
+      items = rawData
+        .map(img => {
+          const coords = img.computed_geometry?.coordinates || img.geometry?.coordinates;
+          if (!Array.isArray(coords) || coords.length < 2) return null;
+          const lng = Number(coords[0]);
+          const lat = Number(coords[1]);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          const thumbUrl = img.thumb_1024_url || img.thumb_256_url || img.thumb_2048_url || '';
+          const fullUrl = img.thumb_2048_url || img.thumb_1024_url || thumbUrl;
+          if (!thumbUrl && !fullUrl) return null;
+          const id = String(img.id || '');
+          const rawAzimuth = img.computed_compass_angle ?? img.compass_angle;
+          const isPano = Boolean(
+            img.is_pano ||
+            img.camera_type === 'equirectangular' ||
+            img.camera_type === 'spherical'
+          );
+          return {
+            id,
+            lat,
+            lng,
+            thumbUrl,
+            fullUrl,
+            date: img.captured_at ? new Date(img.captured_at).toISOString() : '',
+            author: img.creator?.username || 'Contributeur Mapillary',
+            azimuth: Number.isFinite(Number(rawAzimuth)) ? Number(rawAzimuth) : null,
+            isPano,
+            sequence: img.sequence ? String(img.sequence) : '',
+            sourceUrl: `https://www.mapillary.com/app/?pKey=${encodeURIComponent(id)}&focus=photo`
+          };
+        })
+        .filter(Boolean);
+    }
     return items.map(item => ({
       key: `mapillary:${item.id}`,
       id: String(item.id),
@@ -9623,20 +9676,38 @@ gpxPanel.addEventListener('mousedown', e=>{ if(isOverInteractiveElement(e)) { e.
       photoMapillaryStatus.textContent = '(actif · clic carte)';
       photoMapillaryStatus.style.color = '#059669';
     } else {
-      photoMapillaryStatus.textContent = '(clic carte · jeton requis pour photos Mapillary)';
+      photoMapillaryStatus.textContent = '(clic carte · jeton MAPILLARY_ACCESS_TOKEN requis)';
       photoMapillaryStatus.style.color = '#64748b';
     }
   }
+
+  function applyClientTokenFallbackIfAvailable() {
+    const clientTok = typeof window.__VITE_MAPILLARY_CLIENT_TOKEN__ === 'string'
+      ? window.__VITE_MAPILLARY_CLIENT_TOKEN__.trim()
+      : '';
+    if (clientTok) {
+      mapillaryClientToken = clientTok;
+      if (!mapillaryServerProxy) {
+        mapillaryConfigured = true;
+        syncMapillaryStatusUi();
+      }
+    }
+  }
+
+  window.addEventListener('mapillary-client-token-ready', applyClientTokenFallbackIfAvailable);
 
   async function checkMapillaryStatus() {
     try {
       const res = await fetch('/api/mapillary/status');
       if (!res.ok) throw new Error('status');
       const data = await res.json();
-      mapillaryConfigured = Boolean(data?.configured);
+      mapillaryServerProxy = Boolean(data?.configured);
+      mapillaryConfigured = mapillaryServerProxy;
     } catch (_) {
+      mapillaryServerProxy = false;
       mapillaryConfigured = false;
     }
+    applyClientTokenFallbackIfAvailable();
     syncMapillaryStatusUi();
   }
 
@@ -11049,7 +11120,11 @@ gpxPanel.addEventListener('mousedown', e=>{ if(isOverInteractiveElement(e)) { e.
       lastFetchedStreetItems = [];
       renderPhotoMarkers([]);
       updateBadge(0);
-      setStatusMessage('Sélectionnez au moins une source photo dans Paramètres.');
+      setStatusMessage(
+        photoSrcMapillary?.checked && !mapillaryConfigured
+          ? 'Mapillary indisponible sans jeton (utilisez « Toutes les sources » ou configurez le secret MAPILLARY_ACCESS_TOKEN sur GitHub).'
+          : 'Sélectionnez au moins une source photo dans Paramètres.'
+      );
       return;
     }
 

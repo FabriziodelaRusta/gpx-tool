@@ -29,6 +29,8 @@ jobs:
         run: bun install
 
       - name: Build application
+        env:
+          VITE_MAPILLARY_CLIENT_TOKEN: ${{ secrets.MAPILLARY_ACCESS_TOKEN }}
         run: bun run build
 
       - name: Upload artifact
