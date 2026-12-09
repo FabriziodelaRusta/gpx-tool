@@ -6,7 +6,24 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    base: './',
     plugins: [
+      {
+        name: 'inject-mapillary-client-token',
+        transformIndexHtml(html) {
+          const tok = (process.env.VITE_MAPILLARY_CLIENT_TOKEN || '').trim();
+          if (!tok) return html;
+          const safeTok = tok
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+          return html.replace(
+            '</head>',
+            `<meta name="mapillary-client-token" content="${safeTok}" />\n</head>`
+          );
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({
@@ -19,7 +36,7 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: '/',
+          id: './',
           name: 'Afficheur GPX — RPA',
           short_name: 'AfficheurGPX',
           description:
@@ -27,24 +44,24 @@ export default defineConfig(() => {
           theme_color: '#0284c7',
           background_color: '#ffffff',
           display: 'standalone',
-          start_url: '/',
-          scope: '/',
+          start_url: './',
+          scope: './',
           lang: 'fr',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: './pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: './pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: './pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',

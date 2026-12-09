@@ -8,8 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="AfficheurGPX" />
-<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+<link rel="icon" type="image/svg+xml" href="./icon.svg" />
 <title>Afficheur GPX — OpenStreetMap + Leaflet</title>
 <meta name="description" content="Afficheur GPX avec OpenStreetMap et Leaflet pour visualiser et analyser des traces GPS." />
 <meta property="og:title" content="Afficheur GPX — OpenStreetMap + Leaflet" />
@@ -9682,14 +9682,20 @@ gpxPanel.addEventListener('mousedown', e=>{ if(isOverInteractiveElement(e)) { e.
   }
 
   function applyClientTokenFallbackIfAvailable() {
-    const clientTok = typeof window.__VITE_MAPILLARY_CLIENT_TOKEN__ === 'string'
+    const winTok = typeof window.__VITE_MAPILLARY_CLIENT_TOKEN__ === 'string'
       ? window.__VITE_MAPILLARY_CLIENT_TOKEN__.trim()
       : '';
+    const metaTok = (document.querySelector('meta[name="mapillary-client-token"]')?.getAttribute('content') || '').trim();
+    const clientTok = winTok || metaTok;
     if (clientTok) {
       mapillaryClientToken = clientTok;
       if (!mapillaryServerProxy) {
+        const wasConfigured = mapillaryConfigured;
         mapillaryConfigured = true;
         syncMapillaryStatusUi();
+        if (!wasConfigured && enablePhotoCheckbox?.checked && photoSrcMapillary?.checked) {
+          schedulePhotoRefresh(100);
+        }
       }
     }
   }
