@@ -5,7 +5,43 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-registerSW({ immediate: true });
+if ('serviceWorker' in navigator) {
+  if (import.meta.env.DEV) {
+    void navigator.serviceWorker.getRegistrations().then(async (regs) => {
+      if (regs.length === 0) return;
+      await Promise.all(regs.map((r) => r.unregister()));
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter((k) => k.includes('workbox') || k.includes('precache'))
+            .map((k) => caches.delete(k)),
+        );
+      }
+      if (!sessionStorage.getItem('sw_dev_cleaned')) {
+        sessionStorage.setItem('sw_dev_cleaned', '1');
+        window.location.reload();
+      }
+    });
+  } else {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloadedOnUpdate = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloadedOnUpdate) {
+        reloadedOnUpdate = true;
+        window.location.reload();
+      }
+    });
+    registerSW({
+      immediate: true,
+      onRegisteredSW(_swUrl, registration) {
+        if (registration) {
+          void registration.update();
+        }
+      },
+    });
+  }
+}
 
 function initPWAUi(): void {
   const brandInstallBtn = document.getElementById('pwaTopInstallBtn') as HTMLButtonElement | null;
